@@ -159,9 +159,11 @@ describe('serveMcp', () => {
     delete process.env.M3_DOCS_MAX_AGE_HOURS;
     delete process.env.M3_DOCS_STARTUP_MAX_PAGES;
     delete process.env.M3_DOCS_STARTUP_CONCURRENCY;
+    process.env.M3_DOCS_DEBUG_TOOLS = 'true';
   });
 
   it('registers agent guidance, primary tools first, output schemas, and the default cache directory', async () => {
+    delete process.env.M3_DOCS_DEBUG_TOOLS;
     const store = mocks.makeStore();
     mocks.nextStores.push(store);
 
@@ -171,7 +173,7 @@ describe('serveMcp', () => {
     expect(mocks.serverConfigs[0]?.config).toEqual({ name: 'm3-docs-mcp', version: '0.1.0' });
     expect(mocks.serverConfigs[0]?.options?.instructions).toContain('graph-oriented tools as the primary');
     expect(mocks.serverConfigs[0]?.options?.instructions).toContain('get_component_overview');
-    expect(mocks.serverConfigs[0]?.options?.instructions).toContain('troubleshooting');
+    expect(mocks.serverConfigs[0]?.options?.instructions).toContain('M3_DOCS_DEBUG_TOOLS=true');
     expect(store.cacheDir).toBe('/default-cache');
     expect(mocks.connect).toHaveBeenCalledTimes(1);
     expect(mocks.toolDefinitions.map((tool) => tool.name)).toEqual([
@@ -189,16 +191,27 @@ describe('serveMcp', () => {
       'get_component_docs',
       'list_material_components',
       'refresh_material_docs',
-      'material_docs_cache_diagnostics',
-      'get_route_artifacts',
-      'get_raw_artifact',
-      'explain_route_coverage',
-      'explain_resource_resolution'
     ]);
     expect(mocks.toolDefinitions.every((tool) => tool.description.length > 10)).toBe(true);
     expect(mocks.toolDefinitions.every((tool) => tool.outputSchema !== undefined)).toBe(true);
-    expect(mocks.toolDefinitions.find((tool) => tool.name === 'search_material_docs')?.description).toContain('Compatibility/full-text tool');
-    expect(mocks.toolDefinitions.find((tool) => tool.name === 'get_raw_artifact')?.description).toContain('Troubleshooting/provenance tool');
+    expect(mocks.toolDefinitions.find((tool) => tool.name === 'search_material_docs')?.description).toContain('Search cached Markdown');
+    expect(mocks.toolDefinitions.some((tool) => tool.name === 'get_raw_artifact')).toBe(false);
+  });
+
+  it('registers troubleshooting tools when explicitly enabled', async () => {
+    delete process.env.M3_DOCS_DEBUG_TOOLS;
+    await serveMcp({ autoUpdate: false, debugTools: true });
+    expect(mocks.toolDefinitions.map((tool) => tool.name).slice(-5)).toEqual([
+      'material_docs_cache_diagnostics', 'get_route_artifacts', 'get_raw_artifact',
+      'explain_route_coverage', 'explain_resource_resolution'
+    ]);
+  });
+
+  it('registers troubleshooting tools with M3_DOCS_DEBUG_TOOLS=true', async () => {
+    process.env.M3_DOCS_DEBUG_TOOLS = 'true';
+    await serveMcp({ autoUpdate: false });
+    expect(mocks.toolDefinitions.map((tool) => tool.name)).toContain('get_route_artifacts');
+    expect(mocks.toolDefinitions.map((tool) => tool.name)).toContain('material_docs_cache_diagnostics');
   });
 
   it('uses environment options for startup refresh and disables it through M3_DOCS_AUTO_UPDATE', async () => {
@@ -385,7 +398,7 @@ describe('serveMcp', () => {
     await serveMcp({ cacheDir: '/cache', autoUpdate: false });
 
     const refreshTool = mocks.toolDefinitions.find((tool) => tool.name === 'refresh_material_docs');
-    expect(refreshTool?.description).toContain('deterministic JSON-based pipeline');
+    expect(refreshTool?.description).toContain('long-running operation');
     expect(refreshTool?.description).toContain('Browser fallback is disabled by default');
     expect(refreshTool?.description).not.toContain('using Playwright');
   });

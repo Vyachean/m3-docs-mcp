@@ -22,6 +22,7 @@ program.command('serve')
   .option('--max-age-hours <hours>', 'Mark cache as stale when it is older than this value', String(DEFAULT_CACHE_MAX_AGE_HOURS))
   .option('--startup-max-pages <number>', 'Maximum pages to crawl during automatic startup refresh', '250')
   .option('--startup-concurrency <number>', `Maximum concurrent crawl workers during automatic startup refresh, up to ${MAX_CRAWL_CONCURRENCY}`, '1')
+  .option('--debug-tools', 'Register crawler troubleshooting and provenance tools')
   .option('--no-auto-update', 'Disable automatic cache refresh on server startup')
   .action(async (options) => {
     await serveMcp({
@@ -29,6 +30,7 @@ program.command('serve')
       maxAgeHours: parsePositiveNumberOption('--max-age-hours', options.maxAgeHours),
       startupMaxPages: parsePositiveIntegerOption('--startup-max-pages', options.startupMaxPages),
       startupConcurrency: parseBoundedPositiveIntegerOption('--startup-concurrency', options.startupConcurrency, 1, MAX_CRAWL_CONCURRENCY),
+      debugTools: options.debugTools,
       autoUpdate: options.autoUpdate
     });
   });
