@@ -217,7 +217,7 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
       contentPage: {
         title: 'Labeled example',
         sections: [{ title: 'Examples', blocks: [{ chunks: [{
-          contentChunkType: 'IMAGE', imageUrl: 'https://example.test/image', footer: caption, captionLabel: label
+          contentChunkType: 'IMAGE', imageUrl: 'https://example.test/image', footer: caption, captionModifier: label.toUpperCase().replace('DON’T', "DON'T")
         }] }] }]
       },
       fetchResource: noResource

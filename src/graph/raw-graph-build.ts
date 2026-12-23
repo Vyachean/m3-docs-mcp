@@ -1,7 +1,7 @@
 import { materialPagePath } from '../crawler-utils.js';
 import { extractRequestedTokenSets } from '../json-extraction/extract-dsdb-resource.js';
 import { extractBundleRouteTable, extractCarbonVersion, type BundleRouteEntry } from '../json-extraction/page-reference-resolver.js';
-import { parseTokenTableSystem } from '../json-extraction/schemas.js';
+import { labelCaption, parseTokenTableSystem } from '../json-extraction/schemas.js';
 import { readArtifactText } from '../raw-artifacts/artifact-store.js';
 import type { ArtifactRecord } from '../raw-artifacts/artifact-types.js';
 import { normalizeTabSlug } from '../route-coverage.js';
@@ -168,7 +168,10 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
           pageContentChunkId: readString(rawChunk.pageContentChunkId),
           pageContentChunkCanonId: readString(rawChunk.pageContentChunkCanonId),
           htmlValue: readString(rawChunk.htmlValue),
-          footer: labelledCaption(rawChunk),
+          footer: labelCaption(
+            readString(rawChunk.footer) ?? readString(rawChunk.caption) ?? readString(rawChunk.captionText),
+            readString(rawChunk.captionModifier)
+          ),
           imageUrl: readString(rawChunk.imageUrl),
           imageUrlFife: readString(rawChunk.imageUrlFife),
           altText: readString(rawChunk.altText),
@@ -201,16 +204,6 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
     slug: readString(raw.slug),
     sections,
   };
-}
-
-function labelledCaption(chunk: Record<string, unknown>): string | null {
-  const footer = readString(chunk.footer) ?? readString(chunk.caption) ?? readString(chunk.captionText);
-  const label = [chunk.captionLabel, chunk.footerLabel, chunk.label]
-    .map(readString)
-    .find((value) => value && /^(do|don't|don’t|caution)$/i.test(value.trim()));
-  if (!label) return footer;
-  if (!footer) return label.trim();
-  return new RegExp(`^${label.trim()}\\b`, 'i').test(footer.trim()) ? footer : `${label.trim()}: ${footer}`;
 }
 
 function findDsdbArtifact(

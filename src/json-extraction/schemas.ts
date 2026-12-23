@@ -1,5 +1,18 @@
 import { z } from 'zod';
 
+const CAPTION_MODIFIERS: Readonly<Record<string, string>> = {
+  DO: 'Do',
+  "DON'T": "Don't",
+  CAUTION: 'Caution'
+};
+
+export function labelCaption(footer: string | null, modifier: string | null): string | null {
+  const label = modifier === null ? null : CAPTION_MODIFIERS[modifier.trim().toUpperCase()];
+  if (!label) return footer;
+  if (!footer) return label;
+  return new RegExp(`^${label}\\b`, 'i').test(footer.trim()) ? footer : `${label}: ${footer}`;
+}
+
 // ── Public utilities ──────────────────────────────────────────────────────────
 
 export function compactJson(value: unknown): string {
@@ -333,10 +346,7 @@ export const ContentChunkSchema = z.object({
   footer: z.string().nullable().optional(),
   caption: z.string().nullable().optional(),
   captionText: z.string().nullable().optional(),
-  // Example media captions may carry their guidance label separately.
-  captionLabel: z.string().nullable().optional(),
-  footerLabel: z.string().nullable().optional(),
-  label: z.string().nullable().optional(),
+  captionModifier: z.string().nullable().optional(),
   captionModifierCustomName: z.string().nullable().optional(),
   // VIDEO chunk fields
   videoUrl: z.string().nullable().optional(),

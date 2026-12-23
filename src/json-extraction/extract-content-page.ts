@@ -1,7 +1,7 @@
 import type { ExtractionFallbackReason, ExtractionPageDiagnostic, MaterialPage } from '../types.js';
 import { decodeResourceChunk, renderDsdbResourceChunk, type CollectedTokenTable, type DsdbResourceFetcher } from './extract-dsdb-resource.js';
 import { extractPageDataMetadata } from './extract-page-data.js';
-import { compactJson, parseContentPage, type DecodedContentChunk } from './schemas.js';
+import { compactJson, labelCaption, parseContentPage, type DecodedContentChunk } from './schemas.js';
 import {
   createMaterialPageFromBody,
   renderHtmlToMarkdown,
@@ -276,16 +276,13 @@ async function renderChunkMarkdown(
   if (chunkType === 'IMAGE') {
     pageDiagnostic.imageCount += 1;
     const caption = chunk.footer ?? chunk.caption ?? chunk.captionText ?? null;
-    const label = [chunk.captionLabel, chunk.footerLabel, chunk.label]
-      .find((value) => value && /^(do|don't|don’t|caution)$/i.test(value.trim()));
+    const labelledCaption = labelCaption(caption, chunk.captionModifier ?? null);
     return renderImageMarkdown(
       chunk.imageUrl ?? chunk.url ?? chunk.src ?? null,
       chunk.altText ?? chunk.alt ?? chunk.title ?? null,
       [
         chunk.captionModifierCustomName?.trim(),
-        caption && label && !new RegExp(`^${label.trim()}\\b`, 'i').test(caption.trim())
-          ? `${label.trim()}: ${caption}`
-          : caption ?? label
+        labelledCaption
       ].filter((value): value is string => Boolean(value?.trim())).join('\n\n') || null
     );
   }
