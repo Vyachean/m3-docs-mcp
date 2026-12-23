@@ -45,12 +45,12 @@ describe('createMaterialPageFromBody', () => {
 describe('standalone media and placeholder rendering', () => {
   it('renders images with preferred sizing, captions, and empty-url handling', () => {
     expect(renderImageMarkdown(' https://example.test/image=w40 ', 'Diagram', ' Caption ')).toBe(
-      '![Diagram](https://example.test/image=w1600)\n\nCaption'
+      'Diagram\n\nCaption'
     );
     expect(renderImageMarkdown('https://example.test/image=w1200', null, null)).toBe(
-      '![](https://example.test/image=w1200)'
+      ''
     );
-    expect(renderImageMarkdown('   ', 'Ignored')).toBe('');
+    expect(renderImageMarkdown('   ', 'Ignored')).toBe('Ignored');
     expect(renderImageMarkdown(null)).toBe('');
   });
 

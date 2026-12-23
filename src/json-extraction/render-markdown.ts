@@ -117,9 +117,9 @@ export function renderHtmlToMarkdown(html: string, tokenSystem?: DecodedTokenTab
 }
 
 export function renderImageMarkdown(imageUrl: string | null | undefined, altText?: string | null, footer?: string | null): string {
-  if (!imageUrl?.trim()) return '';
-  const image = `![${escapeMarkdownAttribute(altText ?? '')}](${preferLargeImageUrl(imageUrl.trim())})`;
-  const caption = footer?.trim() ? `\n\n${footer.trim()}` : '';
+  void imageUrl;
+  const image = altText?.trim() ? escapeMarkdownAttribute(altText.trim()) : '';
+  const caption = footer?.trim() ? `\n\n${footer.replace(/<\/?(?:p|span|div|ol|ul|li)(?:\s[^>]*)?>/gi, '').trim()}` : '';
   return `${image}${caption}`;
 }
 
@@ -638,6 +638,7 @@ function postProcessMarkdown(markdown: string): string {
     .replace(/​/g, '')
     .replace(/!\[([^\]]*)\]\(([^)]*=w\d+[^)]*)\)\s*!\[\1\]\(([^)]*=s0[^)]*)\)/g, '![$1]($2)')
     .replace(/!\[([^\]]*)\]\(([^)]*=s0[^)]*)\)\s*!\[\1\]\(([^)]*=w\d+[^)]*)\)/g, '![$1]($3)')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .split('\n');
 
   const cleaned: string[] = [];

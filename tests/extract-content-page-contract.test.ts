@@ -193,7 +193,7 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     });
 
     expect(result.page.markdown).toContain(LONG_TEXT);
-    expect(result.page.markdown).toContain('![Example image](https://example.test/image=w1600)');
+    expect(result.page.markdown).toContain('Example image');
     expect(result.page.markdown).toContain('Image caption');
     expect(result.page.markdown).toContain('[Video: Demo](https://example.test/video)');
     expect(result.page.markdown).toContain('Video footer');

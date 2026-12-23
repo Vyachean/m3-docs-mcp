@@ -138,14 +138,18 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   server.registerTool('get_page', {
     description: 'Return a page as structured data, Markdown, or artifact metadata.',
     inputSchema: {
-      route: z.string().trim().min(1),
+      route: z.string().trim().min(1).optional(),
+      path: z.string().trim().min(1).optional(),
+      pathOrUrl: z.string().trim().min(1).optional(),
       view: z.union([z.literal('structured'), z.literal('markdown'), z.literal('raw-summary')]).default('structured'),
       maxMarkdownChars: z.number().int().min(200).max(100_000).default(20_000)
     },
     outputSchema: GetPageOutputSchema
-  }, async ({ route, view, maxMarkdownChars }) => {
+  }, async ({ route, path, pathOrUrl, view, maxMarkdownChars }) => {
+    const pageRoute = route ?? path ?? pathOrUrl;
+    if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(await getPage(context, store, { route, view, maxMarkdownChars }));
+    return jsonResult(await getPage(context, store, { route: pageRoute, view, maxMarkdownChars }));
   });
 
   server.registerTool('get_component_tokens', {
@@ -204,7 +208,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async ({ query, limit }) => {
     const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'results', []);
     if (unavailable) return unavailable;
-    return jsonResult({ cache: status, refresh: startupRefresh.state(), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
+    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
   });
 
   server.registerTool('get_material_page', {
@@ -216,7 +220,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async ({ pathOrUrl }) => {
     const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'page', null);
     if (unavailable) return unavailable;
-    return jsonResult({ cache: status, refresh: startupRefresh.state(), page: toPagePayload(await store.getPage(pathOrUrl)) });
+    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), page: toPagePayload(await store.getPage(pathOrUrl)) });
   });
 
   server.registerTool('get_component_docs', {
@@ -232,8 +236,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'pages', []);
     if (unavailable) return unavailable;
     return jsonResult({
-      cache: status,
-      refresh: startupRefresh.state(),
+      ...healthyCacheStatus(status, startupRefresh.state()),
       component: componentName,
       pages: (await store.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
     });
@@ -246,7 +249,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async () => {
     const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'components', []);
     if (unavailable) return unavailable;
-    return jsonResult({ cache: status, refresh: startupRefresh.state(), components: await store.listComponents() });
+    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), components: await store.listComponents() });
   });
 
   server.registerTool('refresh_material_docs', {
@@ -344,12 +347,19 @@ function toSearchResultPayload(result: SearchResult) {
   return {
     title: result.title,
     path: result.path,
+    route: `/${result.path.replace(/^\/+/, '').replace(/\.md$/i, '')}`,
     sourceUrl: result.url,
     section: result.section,
     headings: result.headings,
     excerpt: result.excerpt,
     score: result.score
   };
+}
+
+function healthyCacheStatus(status: CacheStatus, refresh: StartupRefreshState): Record<string, unknown> {
+  return !status.isFresh || !status.hasCache || status.coverageHealth === 'partial' || status.coverageHealth === 'failed' || status.coverageHealth === 'broken' || status.coverageHealth === 'unverified'
+    ? { cache: status, refresh }
+    : {};
 }
 
 function toPagePayload(page: Awaited<ReturnType<MaterialDocsStore['getPage']>>) {

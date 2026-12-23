@@ -257,7 +257,7 @@ describe('buildTokenTableNode: fixed value types (parser-bug fixes)', () => {
 
     expect(light.resolved).toBe(true);
     expect(light.value).not.toBeNull();
-    expect(light.value).toContain('ROUNDED');
+    expect(light.value).toContain('rounded');
     expect(light.unresolvedReason).toBeUndefined();
   });
 

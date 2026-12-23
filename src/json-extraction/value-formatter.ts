@@ -22,7 +22,7 @@ export function formatValueNode(value: unknown): string {
   }
   if ('values' in value && Array.isArray(value.values)) return value.values.map(formatValueNode).filter(Boolean).join(', ');
   if ('family' in value || 'defaultSize' in value || 'corners' in value) {
-    return [typeof value.family === 'string' ? value.family : '', value.defaultSize ? formatValueNode(value.defaultSize) : '',
+    return [typeof value.family === 'string' ? readableShapeFamily(value.family) : '', value.defaultSize ? formatValueNode(value.defaultSize) : '',
       Array.isArray(value.corners) ? value.corners.map(formatValueNode).filter(Boolean).join(', ') : ''].filter(Boolean).join(' ');
   }
   if ('fontNames' in value || 'fontWeight' in value || 'fontSize' in value || 'lineHeight' in value) {
@@ -30,6 +30,10 @@ export function formatValueNode(value: unknown): string {
       value.fontSize ? formatValueNode(value.fontSize) : '', value.lineHeight ? formatValueNode(value.lineHeight) : ''].filter(Boolean).join(' ');
   }
   return '';
+}
+
+function readableShapeFamily(value: string): string {
+  return value.replace(/^SHAPE_FAMILY_/, '').toLowerCase().replace(/_/g, ' ');
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
