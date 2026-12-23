@@ -39,14 +39,14 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Use graph-oriented tools as the primary Material 3 documentation interface.',
   'For a specific component, start with get_component_overview, then call only the focused follow-up tools you need, such as get_page or get_component_tokens.',
   'Use search_structured_docs for route, section, token, and resource discovery. Use search_material_docs only for broad full-text compatibility search.',
-  'Use get_page for normal page guidance. Use get_raw_artifact, explain_route_coverage, explain_resource_resolution, and material_docs_cache_diagnostics only for troubleshooting or provenance.',
+  'Troubleshooting tools are available only with M3_DOCS_DEBUG_TOOLS=true or serve --debug-tools.',
   'Read tools report cache/graph availability explicitly; do not guess Material guidance when the requested data is unavailable.',
 ].join(' ');
 
-function jsonResult<T extends object>(value: T) {
+function jsonResult<T extends object>(value: T, compact = false) {
   const structuredContent: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(structuredContent, null, 2) }],
+    content: [{ type: 'text' as const, text: compact ? JSON.stringify(structuredContent) : JSON.stringify(structuredContent, null, 2) }],
     structuredContent,
   };
 }
@@ -67,12 +67,13 @@ type CacheAvailability = {
   unavailable: ReturnType<typeof jsonResult> | null;
 };
 
-export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; autoUpdate?: boolean; startupMaxPages?: number; startupConcurrency?: number } = {}): Promise<void> {
+export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; autoUpdate?: boolean; startupMaxPages?: number; startupConcurrency?: number; debugTools?: boolean } = {}): Promise<void> {
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
   const maxAgeHours = parsePositiveNumberOption('M3_DOCS_MAX_AGE_HOURS', options.maxAgeHours ?? process.env.M3_DOCS_MAX_AGE_HOURS, DEFAULT_CACHE_MAX_AGE_HOURS);
   const autoUpdate = options.autoUpdate ?? process.env.M3_DOCS_AUTO_UPDATE !== 'false';
   const startupMaxPages = parsePositiveIntegerOption('M3_DOCS_STARTUP_MAX_PAGES', options.startupMaxPages ?? process.env.M3_DOCS_STARTUP_MAX_PAGES, 250);
   const startupConcurrency = parseBoundedPositiveIntegerOption('M3_DOCS_STARTUP_CONCURRENCY', options.startupConcurrency ?? process.env.M3_DOCS_STARTUP_CONCURRENCY, 1, MAX_CRAWL_CONCURRENCY);
+  const debugTools = options.debugTools ?? process.env.M3_DOCS_DEBUG_TOOLS === 'true';
   const store = new MaterialDocsStore(cacheDir);
   const startupRefresh = createStartupRefreshController(store, startupMaxPages, startupConcurrency);
   const server = new McpServer(
@@ -87,7 +88,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }
 
   server.registerTool('get_component_overview', {
-    description: 'Primary component entry point. Return a compact Material 3 component summary with available routes, tabs, token-table counts, resource counts, and recommended follow-up routes. Start here for component-specific tasks before requesting full page/token/resource payloads.',
+    description: 'Summarize a component, its routes, tabs, tokens, resources, and recommended follow-ups.',
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
@@ -98,7 +99,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('search_structured_docs', {
-    description: 'Primary structured discovery tool. Search routes, page sections/chunks, token names/display names/aliases, and resource names from the Material 3 documentation graph. Prefer this over Markdown full-text search for component/spec/token/resource questions.',
+    description: 'Search graph routes, sections, chunks, tokens, and resources.',
     inputSchema: {
       query: z.string().trim().min(1),
       limit: z.number().int().min(1).max(100).default(20)
@@ -110,7 +111,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('list_routes', {
-    description: 'Primary route catalog. List Material 3 documentation routes with optional section/coverage/search filters. Compact by default and suitable for choosing a get_page target.',
+    description: 'List documentation routes with optional section, coverage, and text filters.',
     inputSchema: {
       section: z.string().trim().min(1).optional(),
       coverageStatus: RouteCoverageStatusSchema.optional(),
@@ -124,7 +125,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_route', {
-    description: 'Return one route\'s canonical route, aliases, references, tabs, source artifacts, and coverage metadata from the structured documentation graph.',
+    description: 'Return route metadata, references, tabs, artifacts, and coverage.',
     inputSchema: {
       route: z.string().trim().min(1)
     },
@@ -135,7 +136,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_page', {
-    description: 'Primary exact-page tool. Return one Material 3 documentation page as compact structured sections/chunks/resources/tokens by default, Markdown when explicitly requested, or raw provenance metadata without raw content.',
+    description: 'Return a page as structured data, Markdown, or artifact metadata.',
     inputSchema: {
       route: z.string().trim().min(1),
       view: z.union([z.literal('structured'), z.literal('markdown'), z.literal('raw-summary')]).default('structured'),
@@ -148,18 +149,22 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_tokens', {
-    description: 'Return full decoded token/status tables for a Material 3 component, including real token names, aliases, resolved values, roles, and unresolved counts. Use get_component_overview first when you only need to know whether token data exists.',
+    description: 'Return token names, aliases, theme values, and counts. Filter and paginate results (40 KB cap).',
     inputSchema: {
-      componentName: z.string().trim().min(1)
+      componentName: z.string().trim().min(1),
+      table: z.string().trim().min(1).optional(),
+      tokenSet: z.string().trim().min(1).optional(),
+      tokenNameContains: z.string().trim().min(1).optional(),
+      offset: z.number().int().nonnegative().optional()
     },
     outputSchema: GetComponentTokensOutputSchema
-  }, async ({ componentName }) => {
+  }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentTokens(context, componentName));
+    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
   });
 
   server.registerTool('get_component_tabs', {
-    description: 'Return tabs per route for a Material 3 component. Use when tab/virtual-route structure matters; get_component_overview already returns a compact tab summary.',
+    description: 'Return component tabs and their routes.',
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
@@ -170,18 +175,19 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_resources', {
-    description: 'Return full resources (images, videos, token tables, status tables) referenced by a Material 3 component. Use get_component_overview first when counts are sufficient.',
+    description: 'Return component resources (40 KB cap); use offset to paginate.',
     inputSchema: {
-      componentName: z.string().trim().min(1)
+      componentName: z.string().trim().min(1),
+      offset: z.number().int().nonnegative().optional()
     },
     outputSchema: GetComponentResourcesOutputSchema
-  }, async ({ componentName }) => {
+  }, async ({ componentName, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentResources(context, componentName));
+    return jsonResult(getComponentResources(context, componentName, { offset }), true);
   });
 
   server.registerTool('material_docs_cache_status', {
-    description: 'Return local Material 3 documentation cache and background refresh status. Use when cache readiness/freshness itself matters; normal read tools already report unavailable data explicitly.',
+    description: 'Return documentation cache and background refresh status.',
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
@@ -189,7 +195,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('search_material_docs', {
-    description: 'Compatibility/full-text tool. Search rendered Markdown from the local Material 3 cache. Use for broad prose discovery when search_structured_docs is insufficient; prefer structured graph tools for component/spec/token/resource facts.',
+    description: 'Search cached Markdown for broad prose queries.',
     inputSchema: {
       query: z.string().trim().min(1),
       limit: z.number().int().min(1).max(25).default(10)
@@ -202,7 +208,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_material_page', {
-    description: 'Compatibility/Markdown tool. Return one cached rendered Material 3 page by cache path or source URL. Prefer get_page for route-based structured guidance and provenance-aware access.',
+    description: 'Return one cached Markdown page by path or source URL.',
     inputSchema: {
       pathOrUrl: z.string().trim().min(1)
     },
@@ -214,7 +220,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_docs', {
-    description: 'Compatibility/Markdown component tool. Return cached rendered pages matching a component name. Prefer get_component_overview plus focused graph tools for new agent workflows.',
+    description: 'Return cached rendered pages matching a component name.',
     inputSchema: {
       componentName: z.string().trim().min(1),
       includeMarkdown: z.boolean().default(false),
@@ -234,7 +240,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('list_material_components', {
-    description: 'Compatibility helper. List component slugs discovered in rendered Markdown. Prefer get_component_overview when you already know the component and list_routes/search_structured_docs for structured discovery.',
+    description: 'List component slugs found in cached Markdown.',
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
@@ -244,7 +250,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('refresh_material_docs', {
-    description: 'Maintenance tool. Refresh the local Material 3 documentation cache using the deterministic JSON-based pipeline. Browser fallback is disabled by default. This is an explicit long-running operation; set force only when intentionally replacing an existing cache despite safety checks.',
+    description: 'Refresh the cache with deterministic JSON extraction. Browser fallback is disabled by default. This is a long-running operation; force bypasses promotion safeguards.',
     inputSchema: {
       maxPages: z.number().int().min(1).max(1000).optional(),
       concurrency: z.number().int().min(1).max(MAX_CRAWL_CONCURRENCY).default(1),
@@ -262,71 +268,73 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     }));
   });
 
-  server.registerTool('material_docs_cache_diagnostics', {
-    description: 'Troubleshooting tool. Return explicit cache/update diagnostics from diagnostics/latest-update.json. Summary-only by default; do not use for ordinary Material guidance.',
-    inputSchema: {
-      summaryOnly: z.boolean().default(true),
-      route: z.string().trim().min(1).optional(),
-      path: z.string().trim().min(1).optional(),
-      failedOnly: z.boolean().default(false),
-      skippedOnly: z.boolean().default(false),
-      limit: z.number().int().min(1).max(200).default(25),
-      includeFullDiagnostics: z.boolean().default(false)
-    },
-    outputSchema: CompatibilityObjectOutputSchema
-  }, async ({ summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics }) => {
-    return jsonResult({
-      cache: await store.getStatus(maxAgeHours),
-      refresh: startupRefresh.state(),
-      diagnostics: filterDiagnostics(await store.getDiagnostics(), { summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics })
+  if (debugTools) {
+    server.registerTool('material_docs_cache_diagnostics', {
+      description: 'Troubleshooting tool. Return explicit cache/update diagnostics from diagnostics/latest-update.json. Summary-only by default; do not use for ordinary Material guidance.',
+      inputSchema: {
+        summaryOnly: z.boolean().default(true),
+        route: z.string().trim().min(1).optional(),
+        path: z.string().trim().min(1).optional(),
+        failedOnly: z.boolean().default(false),
+        skippedOnly: z.boolean().default(false),
+        limit: z.number().int().min(1).max(200).default(25),
+        includeFullDiagnostics: z.boolean().default(false)
+      },
+      outputSchema: CompatibilityObjectOutputSchema
+    }, async ({ summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics }) => {
+      return jsonResult({
+        cache: await store.getStatus(maxAgeHours),
+        refresh: startupRefresh.state(),
+        diagnostics: filterDiagnostics(await store.getDiagnostics(), { summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics })
+      });
     });
-  });
 
-  server.registerTool('get_route_artifacts', {
-    description: 'Troubleshooting/provenance tool. Return raw artifact ids, kinds, source URLs, hashes, and timestamps associated with a route; metadata only, not content.',
-    inputSchema: {
-      route: z.string().trim().min(1)
-    },
-    outputSchema: GetRouteArtifactsOutputSchema
-  }, async ({ route }) => {
-    const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getRouteArtifacts(context, route));
-  });
+    server.registerTool('get_route_artifacts', {
+      description: 'Troubleshooting/provenance tool. Return raw artifact ids, kinds, source URLs, hashes, and timestamps associated with a route; metadata only, not content.',
+      inputSchema: {
+        route: z.string().trim().min(1)
+      },
+      outputSchema: GetRouteArtifactsOutputSchema
+    }, async ({ route }) => {
+      const context = await loadGraphToolContext(cacheDir);
+      return jsonResult(getRouteArtifacts(context, route));
+    });
 
-  server.registerTool('get_raw_artifact', {
-    description: `Troubleshooting/provenance tool. Return metadata for one raw artifact plus a truncated content preview (default ${DEFAULT_PREVIEW_CHARS} chars). Never dumps large raw JSON by default; use get_page/get_component_tokens for ordinary documentation tasks.`,
-    inputSchema: {
-      artifactId: z.string().trim().min(1),
-      fullContent: z.boolean().default(false),
-      previewChars: z.number().int().min(100).max(20_000).default(DEFAULT_PREVIEW_CHARS)
-    },
-    outputSchema: GetRawArtifactOutputSchema
-  }, async ({ artifactId, fullContent, previewChars }) => {
-    const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(await getRawArtifact(context, { artifactId, fullContent, previewChars }));
-  });
+    server.registerTool('get_raw_artifact', {
+      description: `Troubleshooting/provenance tool. Return metadata for one raw artifact plus a truncated content preview (default ${DEFAULT_PREVIEW_CHARS} chars). Never dumps large raw JSON by default; use get_page/get_component_tokens for ordinary documentation tasks.`,
+      inputSchema: {
+        artifactId: z.string().trim().min(1),
+        fullContent: z.boolean().default(false),
+        previewChars: z.number().int().min(100).max(20_000).default(DEFAULT_PREVIEW_CHARS)
+      },
+      outputSchema: GetRawArtifactOutputSchema
+    }, async ({ artifactId, fullContent, previewChars }) => {
+      const context = await loadGraphToolContext(cacheDir);
+      return jsonResult(await getRawArtifact(context, { artifactId, fullContent, previewChars }));
+    });
 
-  server.registerTool('explain_route_coverage', {
-    description: 'Troubleshooting tool. Explain why a route has its current coverage status, including shared coverage groups and original per-route status. Do not use for ordinary page reading.',
-    inputSchema: {
-      route: z.string().trim().min(1)
-    },
-    outputSchema: ExplainObjectOutputSchema
-  }, async ({ route }) => {
-    const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(explainRouteCoverage(context, route));
-  });
+    server.registerTool('explain_route_coverage', {
+      description: 'Troubleshooting tool. Explain why a route has its current coverage status, including shared coverage groups and original per-route status. Do not use for ordinary page reading.',
+      inputSchema: {
+        route: z.string().trim().min(1)
+      },
+      outputSchema: ExplainObjectOutputSchema
+    }, async ({ route }) => {
+      const context = await loadGraphToolContext(cacheDir);
+      return jsonResult(explainRouteCoverage(context, route));
+    });
 
-  server.registerTool('explain_resource_resolution', {
-    description: 'Troubleshooting tool. Explain a resource\'s resolved/unresolved status and which routes/chunks reference it. Do not use for ordinary component/resource discovery.',
-    inputSchema: {
-      resourceId: z.string().trim().min(1)
-    },
-    outputSchema: ExplainObjectOutputSchema
-  }, async ({ resourceId }) => {
-    const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(explainResourceResolution(context, resourceId));
-  });
+    server.registerTool('explain_resource_resolution', {
+      description: 'Troubleshooting tool. Explain a resource\'s resolved/unresolved status and which routes/chunks reference it. Do not use for ordinary component/resource discovery.',
+      inputSchema: {
+        resourceId: z.string().trim().min(1)
+      },
+      outputSchema: ExplainObjectOutputSchema
+    }, async ({ resourceId }) => {
+      const context = await loadGraphToolContext(cacheDir);
+      return jsonResult(explainResourceResolution(context, resourceId));
+    });
+  }
 
   const transport = new StdioServerTransport();
   await server.connect(transport);

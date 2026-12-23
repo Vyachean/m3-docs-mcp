@@ -9,10 +9,10 @@ When making Material 3 UI, UX, component, token, or design-guideline decisions i
 1. For a known Material component, start with `get_component_overview`. It returns the available routes, tabs, token/resource availability, and recommended routes without dumping full content.
 2. When the target component or route is not known, use `search_structured_docs`; use `list_routes` when you need route/coverage filtering.
 3. Use `get_page` for exact guidance from a chosen route. Its default `structured` view is preferred; request the `markdown` view only when prose context is needed.
-4. Use `get_component_tokens`, `get_component_tabs`, or `get_component_resources` only when the task needs those full focused payloads.
+4. Use `get_component_tokens`, `get_component_tabs`, or `get_component_resources` only when the task needs those focused payloads. Token and resource responses are capped at 40 KB. Token callers can filter by `table`, `tokenSet`, and `tokenNameContains`; for either paginated tool, continue by passing `nextOffset` as `offset` until it is null. Check `truncated` and the matching count explicitly.
 5. Use `search_material_docs`, `get_material_page`, `get_component_docs`, and `list_material_components` as compatibility/full-text tools, not as the default path for structured component/spec/token work.
 6. Use `material_docs_cache_status` when cache readiness/freshness itself matters. Normal read tools already report when the graph/cache is unavailable, so a status call is not required before every documentation lookup.
-7. Use `get_route_artifacts`, `get_raw_artifact`, `explain_route_coverage`, `explain_resource_resolution`, and `material_docs_cache_diagnostics` only for troubleshooting, provenance, or extraction/coverage investigation.
+7. Troubleshooting/provenance tools (`get_route_artifacts`, `get_raw_artifact`, `explain_route_coverage`, `explain_resource_resolution`, and `material_docs_cache_diagnostics`) are absent by default. Enable them with `M3_DOCS_DEBUG_TOOLS=true` or `serve --debug-tools` only for extraction/coverage investigation.
 8. If the requested cache/graph data is unavailable, report that state or refresh it instead of guessing Material guidance.
 
 The official source is always `https://m3.material.io/`. Google implementation repositories are useful references, but they are not authoritative design-guideline sources for this project.
