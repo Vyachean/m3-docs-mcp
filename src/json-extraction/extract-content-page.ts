@@ -1,7 +1,7 @@
 import type { ExtractionFallbackReason, ExtractionPageDiagnostic, MaterialPage } from '../types.js';
 import { decodeResourceChunk, renderDsdbResourceChunk, type CollectedTokenTable, type DsdbResourceFetcher } from './extract-dsdb-resource.js';
 import { extractPageDataMetadata } from './extract-page-data.js';
-import { compactJson, parseContentPage, type DecodedContentChunk } from './schemas.js';
+import { compactJson, labelCaption, parseContentPage, type DecodedContentChunk } from './schemas.js';
 import {
   createMaterialPageFromBody,
   renderHtmlToMarkdown,
@@ -275,10 +275,12 @@ async function renderChunkMarkdown(
 
   if (chunkType === 'IMAGE') {
     pageDiagnostic.imageCount += 1;
+    const caption = chunk.footer ?? chunk.caption ?? chunk.captionText ?? null;
+    const labelledCaption = labelCaption(caption, chunk.captionModifier ?? null, chunk.captionModifierCustomName ?? null);
     return renderImageMarkdown(
       chunk.imageUrl ?? chunk.url ?? chunk.src ?? null,
       chunk.altText ?? chunk.alt ?? chunk.title ?? null,
-      [chunk.captionModifierCustomName, chunk.footer ?? chunk.caption ?? chunk.captionText]
+      [chunk.captionModifierCustomName?.trim(), labelledCaption]
         .filter((value): value is string => Boolean(value?.trim()))
         .join('\n\n') || null
     );
@@ -286,11 +288,15 @@ async function renderChunkMarkdown(
 
   if (chunkType === 'VIDEO') {
     pageDiagnostic.videoCount += 1;
+    const caption = chunk.footer ?? chunk.caption ?? chunk.description ?? null;
+    const labelledCaption = labelCaption(caption, chunk.captionModifier ?? null, chunk.captionModifierCustomName ?? null);
     return renderVideoMarkdown({
       url: chunk.url ?? chunk.videoUrl ?? chunk.embedUrl ?? null,
       title: chunk.title ?? null,
       altText: chunk.altText ?? chunk.alt ?? null,
-      footer: chunk.footer ?? chunk.caption ?? chunk.description ?? null
+      footer: [chunk.captionModifierCustomName?.trim(), labelledCaption]
+        .filter((value): value is string => Boolean(value?.trim()))
+        .join('\n\n') || null
     });
   }
 

@@ -206,4 +206,47 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     expect(result.pageDiagnostic.unknownChunkTypes).toContain('UNKNOWN_CHUNK');
     expect(result.pageDiagnostic.unresolvedResourceCount).toBe(2);
   });
+
+  it('labels video captions and converts caption HTML to Markdown', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/video-example',
+      pageData: null,
+      contentPage: {
+        title: 'Video example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'VIDEO',
+          title: 'Demo',
+          embedUrl: 'https://example.test/video',
+          captionModifier: "DON'T",
+          caption: '<p>Hide the control from users<br><strong>when unavailable</strong></p>'
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain("Don't:\n\nHide the control from users\n**when unavailable**");
+    expect(result.page.markdown).not.toMatch(/<\/?(?:p|br|strong|span)\b/i);
+    expect(result.page.markdown).not.toContain('https://example.test/video');
+  });
+
+  it('labels image captions and converts list HTML in the caption', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/image-example',
+      pageData: null,
+      contentPage: {
+        title: 'Image example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'IMAGE',
+          imageUrl: 'https://example.test/image',
+          altText: 'Example',
+          captionModifier: 'DO',
+          footer: '<p>Keep the control visible</p><ul><li>For keyboard users</li></ul>'
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain('Do:\n\nKeep the control visible\n\n- For keyboard users');
+    expect(result.page.markdown).not.toMatch(/<\/?(?:p|li|ul)\b/i);
+  });
 });
