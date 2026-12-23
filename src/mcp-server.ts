@@ -43,10 +43,10 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Read tools report cache/graph availability explicitly; do not guess Material guidance when the requested data is unavailable.',
 ].join(' ');
 
-function jsonResult<T extends object>(value: T) {
+function jsonResult<T extends object>(value: T, compact = false) {
   const structuredContent: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   return {
-    content: [{ type: 'text' as const, text: JSON.stringify(structuredContent, null, 2) }],
+    content: [{ type: 'text' as const, text: compact ? JSON.stringify(structuredContent) : JSON.stringify(structuredContent, null, 2) }],
     structuredContent,
   };
 }
@@ -159,7 +159,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: GetComponentTokensOutputSchema
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }));
+    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
   });
 
   server.registerTool('get_component_tabs', {
@@ -182,7 +182,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: GetComponentResourcesOutputSchema
   }, async ({ componentName, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentResources(context, componentName, { offset }));
+    return jsonResult(getComponentResources(context, componentName, { offset }), true);
   });
 
   server.registerTool('material_docs_cache_status', {

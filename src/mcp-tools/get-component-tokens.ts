@@ -33,7 +33,11 @@ export function getComponentTokens(context: GraphToolContext, componentName: str
     rows.push(row);
     const size = Buffer.byteLength(JSON.stringify({ available: true, message: null, component: componentName, found: true, tables, rows, truncated: false, matchingRowCount: candidates.length }));
     // Leave room for the final explanatory message and truncation metadata.
-    if (size > COMPONENT_TOKEN_RESPONSE_MAX_BYTES - 512) { rows.pop(); truncated = true; break; }
+    if (size > COMPONENT_TOKEN_RESPONSE_MAX_BYTES - 512) {
+      if (rows.length > 1) rows.pop();
+      truncated = true;
+      break;
+    }
   }
   const filtered = Boolean(options.table || options.tokenSet || options.tokenNameContains);
   const nextOffset = offset + rows.length < candidates.length ? offset + rows.length : null;

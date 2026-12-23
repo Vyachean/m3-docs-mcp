@@ -43,7 +43,10 @@ export function getComponentResources(context: GraphToolContext, componentName: 
   for (const resource of matched.slice(offset)) {
     resources.push(resource);
     const size = Buffer.byteLength(JSON.stringify({ available: true, message: null, component: componentName, found: true, resources, truncated: false, matchingResourceCount: matched.length, offset, nextOffset: null }));
-    if (size > COMPONENT_RESOURCES_RESPONSE_MAX_BYTES - 512) { resources.pop(); break; }
+    if (size > COMPONENT_RESOURCES_RESPONSE_MAX_BYTES - 512) {
+      if (resources.length > 1) resources.pop();
+      break;
+    }
   }
   const nextOffset = offset + resources.length < matched.length ? offset + resources.length : null;
   const truncated = nextOffset !== null;

@@ -204,6 +204,20 @@ describe('serveMcp graph-oriented tool boundary', () => {
     expect(mocks.loadGraphToolContext).toHaveBeenCalledWith('/cache');
   });
 
+  it('serializes token and resource tool results compactly on the wire', async () => {
+    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    const payload = { tool: 'payload', rows: Array.from({ length: 180 }, (_, i) => ({ tokenName: `token-${i}`, value: 'resolved', detail: 'x'.repeat(30) })), resources: Array.from({ length: 180 }, (_, i) => ({ resourceId: `resource-${i}`, route: '/components/switch/specs', detail: 'x'.repeat(30) })) };
+    mocks.getComponentTokens.mockReturnValue(payload);
+    mocks.getComponentResources.mockReturnValue(payload);
+    for (const tool of ['get_component_tokens', 'get_component_resources']) {
+      const schema = schemaFor(tool);
+      const args = Object.fromEntries(Object.entries(schema).map(([key, value]) => [key, value.parse(key === 'componentName' ? 'switch' : undefined)]));
+      const result = await mocks.toolHandlers.get(tool)!(args);
+      expect(Buffer.byteLength(result.content[0]!.text)).toBeLessThanOrEqual(40_000);
+      expect(result.content[0]!.text).not.toContain('\n  "rows"');
+    }
+  });
+
   it('declares structured output schemas for graph tools', async () => {
     await serveMcp({ cacheDir: '/cache', autoUpdate: false });
 
