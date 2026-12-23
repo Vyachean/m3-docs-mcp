@@ -160,8 +160,8 @@ describe('JSON-first extraction', () => {
     expect(result.page.markdown).toContain('md.comp.button.container.color');
     expect(result.page.markdown).toContain('md.sys.color.primary');
     expect(result.page.markdown).toContain('md.ref.palette.primary40');
-    expect(result.page.markdown).toContain('| md.comp.button.container.height | Container height | md.sys.shape.corner.full |  | [unresolved] | [unresolved] |');
-    expect(result.page.markdown).not.toContain('0dp');
+    expect(result.page.markdown).toContain('| md.comp.button.container.height | Container height | md.sys.shape.corner.full |  | 0dp | [unresolved] |');
+    expect(result.page.markdown).not.toContain('"alpha":1');
     expect(result.pageDiagnostic.tokenTables).toBe(1);
     expect(result.pageDiagnostic.tokenTablesRendered).toBe(1);
     expect(result.pageDiagnostic.tokenContextDiagnostics).toEqual([

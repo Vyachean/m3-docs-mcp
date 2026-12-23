@@ -2,6 +2,7 @@ import TurndownService from 'turndown';
 import { materialPageId, materialPagePath, sectionFromPagePath } from '../crawler-utils.js';
 import type { MaterialPage, TokenContextDiagnostic } from '../types.js';
 import type { DecodedContentSection } from './schemas.js';
+import { formatValueNode as formatSharedValueNode } from './value-formatter.js';
 import {
   compactJson,
   parseTokenTableSystem,
@@ -411,45 +412,8 @@ function formatUnknownStructuredValue(v: Record<string, unknown>): string {
 }
 
 function formatValueNode(v: unknown): string {
-  if (v === null || v === undefined) return '';
-  if (typeof v !== 'object') return String(v);
-  if (Array.isArray(v)) return v.map(formatValueNode).filter(Boolean).join(', ');
-  if (!isNonArrayObject(v)) return '';
-
-  if ('red' in v && 'green' in v && 'blue' in v) {
-    const red = Number(v.red);
-    const green = Number(v.green);
-    const blue = Number(v.blue);
-    const alpha = v.alpha != null ? Number(v.alpha) : 1;
-    if (!Number.isFinite(red) || !Number.isFinite(green) || !Number.isFinite(blue)) return '';
-    if (Number.isFinite(alpha) && alpha < 0.9999) {
-      return `rgba(${Math.round(red * 255)}, ${Math.round(green * 255)}, ${Math.round(blue * 255)}, ${alpha.toFixed(2)})`;
-    }
-    return `#${Math.round(red * 255).toString(16).padStart(2, '0')}${Math.round(green * 255).toString(16).padStart(2, '0')}${Math.round(blue * 255).toString(16).padStart(2, '0')}`;
-  }
-  if ('unit' in v && typeof v.unit === 'string') {
-    if (typeof v.value !== 'number') return '';
-    return `${v.value}${normalizeUnit(v.unit)}`;
-  }
-  if ('values' in v && Array.isArray(v.values)) return v.values.map(formatValueNode).filter(Boolean).join(', ');
-  if ('family' in v || 'defaultSize' in v || 'corners' in v) {
-    const parts = [
-      typeof v.family === 'string' ? v.family : '',
-      v.defaultSize ? formatValueNode(v.defaultSize) : '',
-      Array.isArray(v.corners) ? v.corners.map(formatValueNode).filter(Boolean).join(', ') : ''
-    ].filter(Boolean);
-    return parts.join(' ');
-  }
-  if ('fontNames' in v || 'fontWeight' in v || 'fontSize' in v || 'lineHeight' in v) {
-    const parts = [
-      v.fontNames ? formatValueNode(v.fontNames) : '',
-      typeof v.fontWeight === 'number' ? String(v.fontWeight) : '',
-      v.fontSize ? formatValueNode(v.fontSize) : '',
-      v.lineHeight ? formatValueNode(v.lineHeight) : ''
-    ].filter(Boolean);
-    return parts.join(' ');
-  }
-  return formatUnknownStructuredValue(v);
+  const formatted = formatSharedValueNode(v);
+  return formatted || (isNonArrayObject(v) ? formatUnknownStructuredValue(v) : '');
 }
 
 function formatFontTrackingValue(value: unknown): string {

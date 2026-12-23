@@ -1,4 +1,5 @@
 import type { DecodedContextTreeEntry, DecodedReferenceNode, DecodedTokenTableSystem } from '../json-extraction/schemas.js';
+import { formatValueNode } from '../json-extraction/value-formatter.js';
 import {
   TokenTableGraphSchema,
   type TokenSetNode,
@@ -96,90 +97,6 @@ function findContextEntry(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function normalizeUnit(unit: string): string {
-  if (unit === 'DIPS') return 'dp';
-  if (unit === 'POINTS' || unit === 'SP') return 'sp';
-  return unit.toLowerCase();
-}
-
-// Returns the numeric value for `key` in `value`, applying DSDB zero-omission:
-// - key absent → fallback (zero-omission convention)
-// - key present and null/undefined → fallback (explicit null treated same as absent)
-// - key present and a finite number → that number
-// - key present and any other value (string, NaN, Infinity, object) → null (caller must reject)
-function readFiniteNumber(
-  value: Record<string, unknown>,
-  key: string,
-  fallback: number,
-): number | null {
-  if (!Object.prototype.hasOwnProperty.call(value, key)) return fallback;
-  const raw = value[key];
-  if (raw == null) return fallback;
-  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
-}
-
-function formatValueNode(value: unknown): string {
-  if (value === null || value === undefined) return '';
-  if (typeof value !== 'object') return String(value);
-  if (Array.isArray(value)) return value.map(formatValueNode).filter(Boolean).join(', ');
-  if (!isRecord(value)) return '';
-
-  // Color: missing channels are zero (DSDB omits zero-valued channels).
-  // Matches any object whose keys are a non-empty subset of {red, green, blue, alpha}.
-  const COLOR_KEYS = ['red', 'green', 'blue', 'alpha'];
-  if (
-    Object.keys(value).length > 0 &&
-    Object.keys(value).every((k) => COLOR_KEYS.includes(k)) &&
-    COLOR_KEYS.some((k) => k in value)
-  ) {
-    const red = readFiniteNumber(value, 'red', 0);
-    const green = readFiniteNumber(value, 'green', 0);
-    const blue = readFiniteNumber(value, 'blue', 0);
-    const alpha = readFiniteNumber(value, 'alpha', 1);
-    if (red === null || green === null || blue === null || alpha === null) return '';
-    if (alpha < 0.9999) {
-      return `rgba(${Math.round(red * 255)}, ${Math.round(green * 255)}, ${Math.round(blue * 255)}, ${alpha.toFixed(2)})`;
-    }
-    return `#${Math.round(red * 255).toString(16).padStart(2, '0')}${Math.round(green * 255).toString(16).padStart(2, '0')}${Math.round(blue * 255).toString(16).padStart(2, '0')}`;
-  }
-  // Dimension: { unit, value? } — missing/null value means zero (DSDB zero-omission convention).
-  // Only matches objects whose keys are exclusively "unit" and/or "value".
-  if (
-    typeof value['unit'] === 'string' &&
-    Object.keys(value).every((k) => k === 'unit' || k === 'value')
-  ) {
-    const hasValue = value['value'] != null;
-    if (hasValue && (typeof value['value'] !== 'number' || !Number.isFinite(value['value'] as number)))
-      return '';
-    const num = hasValue ? (value['value'] as number) : 0;
-    return `${num}${normalizeUnit(value['unit'])}`;
-  }
-  // Compound value wrapper (e.g. tracking, compound dimension types)
-  if ('values' in value && Array.isArray(value['values'])) {
-    return value['values'].map(formatValueNode).filter(Boolean).join(', ');
-  }
-  // Shape tokens: family, defaultSize, corners
-  if ('family' in value || 'defaultSize' in value || 'corners' in value) {
-    const parts = [
-      typeof value['family'] === 'string' ? value['family'] : '',
-      value['defaultSize'] ? formatValueNode(value['defaultSize']) : '',
-      Array.isArray(value['corners']) ? value['corners'].map(formatValueNode).filter(Boolean).join(', ') : '',
-    ].filter(Boolean);
-    return parts.join(' ');
-  }
-  // Typography tokens: fontNames, fontWeight, fontSize, lineHeight
-  if ('fontNames' in value || 'fontWeight' in value || 'fontSize' in value || 'lineHeight' in value) {
-    const parts = [
-      value['fontNames'] ? formatValueNode(value['fontNames']) : '',
-      typeof value['fontWeight'] === 'number' ? String(value['fontWeight']) : '',
-      value['fontSize'] ? formatValueNode(value['fontSize']) : '',
-      value['lineHeight'] ? formatValueNode(value['lineHeight']) : '',
-    ].filter(Boolean);
-    return parts.join(' ');
-  }
-  return '';
 }
 
 function formatAxisValueNode(value: unknown): string {
