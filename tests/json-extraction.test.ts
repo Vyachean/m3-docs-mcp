@@ -132,6 +132,26 @@ describe('JSON-first extraction', () => {
     expect(result.pageDiagnostic.imageCount).toBe(1);
   });
 
+  it('preserves visible custom image card labels alongside their footer text', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/develop/flutter',
+      pageData: null,
+      contentPage: {
+        title: 'Flutter',
+        sections: [{ name: 'Tab 1', contentBlocks: [{ contentChunks: [{
+          contentChunkType: 'IMAGE',
+          imageUrl: 'https://example.com/flutter.png',
+          captionModifierCustomName: 'Flutter widget catalog',
+          footer: '<p>Documentation and widgets</p>'
+        }] }] }]
+      },
+      fetchResource: async () => null
+    });
+
+    expect(result.page.markdown).toContain('Flutter widget catalog');
+    expect(result.page.markdown).toContain('Documentation and widgets');
+  });
+
   it('renders video chunks as stable markdown instead of dropping them', async () => {
     const result = await extractContentPageToMaterialPage({
       url: 'https://m3.material.io/foundations/motion',

@@ -2283,6 +2283,22 @@ async function crawlIntoCache(cacheDir: string, options: CrawlOptions, previousI
       for (const route of staleAndNonPublicRoutes) {
         const slug = route.route.replace(/^\/+|\/+$/g, '');
         if (!slug) continue;
+        const independentlyDiscoveredPublicRoute = route.sources.some((source) =>
+          source === 'site_meta' || source === 'nav_drawer' || source === 'sitemap' || source === 'rendered_nav'
+        );
+        if (independentlyDiscoveredPublicRoute && route.publicDocsClassification === 'public-docs') {
+          ensureRouteCoverageEntry({
+            sourceRoute: route.route,
+            canonicalRoute: route.canonicalRoute ?? route.route,
+            routeKey: route.route,
+            sources: route.sources,
+            reconciliationStatus: route.reconciliationStatus,
+            publicDocsClassification: route.publicDocsClassification,
+            navigationSource: route.sources.includes('site_meta') ? 'site-meta' : 'bundle-supplement',
+            status: 'unresolved',
+            failureReasons: [route.failureReason ?? route.skippedReason ?? 'public-route-unresolved']
+          });
+        }
         if (route.reconciliationStatus !== 'rejectedNonPublic') unresolvedSourceRouteCount += 1;
         recordRouteDiagnostic(createRouteDiagnostic({
           url: new URL(route.route, baseUrl).toString(),

@@ -340,15 +340,6 @@ function normalizeSlugForMatch(path: string): string {
 export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntry[]): PageReferenceResolution {
   const target = normalizeSlugForMatch(path);
   const exact = bundleRoutes.find((entry) => entry.slug === target);
-  if (exact) {
-    return {
-      pageReferenceSource: 'bundle-table',
-      entry: exact,
-      normalizedRoute: target,
-      bundleMatchedRoute: exact.slug
-    };
-  }
-
   const viaAlias = bundleRoutes.find((entry) => entry.alternateSlugs?.includes(target));
   if (viaAlias) {
     return {
@@ -357,6 +348,36 @@ export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntr
       normalizedRoute: target,
       bundleMatchedRoute: viaAlias.slug,
       aliasMatchedBy: 'bundle-alternate-slug'
+    };
+  }
+
+  // Published tab routes are virtual routes backed by their parent's Carbon payload. A tab may
+  // also appear as a first-class bundle route after route discovery changes; the parent's explicit
+  // tab declaration still owns its output, so resolve it through that parent before exact matches.
+  // This keeps arbitrary child paths from inheriting a parent's content reference.
+  const separator = target.lastIndexOf('/');
+  if (separator > 0) {
+    const parentSlug = target.slice(0, separator);
+    const tabSlug = target.slice(separator + 1);
+    const parent = bundleRoutes.find((entry) => entry.slug === parentSlug
+      && entry.tabs?.some((tab) => [tab.slug, tab.label, ...(tab.alternateSlugs ?? [])]
+        .some((candidate) => candidate && normalizeLabelForMatch(candidate) === normalizeLabelForMatch(tabSlug))));
+    if (parent) {
+      return {
+        pageReferenceSource: 'bundle-table',
+        entry: parent,
+        normalizedRoute: target,
+        bundleMatchedRoute: parent.slug
+      };
+    }
+  }
+
+  if (exact && (exact.documentId || exact.collectionId || exact.exportedCarbonFileId || exact.pageCanonId)) {
+    return {
+      pageReferenceSource: 'bundle-table',
+      entry: exact,
+      normalizedRoute: target,
+      bundleMatchedRoute: exact.slug
     };
   }
 

@@ -39,6 +39,7 @@ function isDocsPath(path: string, includeBlog: boolean): boolean {
   const normalized = normalizeRoute(path);
   if (normalized.startsWith('/go/')) return false;
   if (normalized === '/components' || normalized === '/styles' || normalized === '/foundations') return true;
+  if (normalized === '/develop') return true;
   if (normalized.startsWith('/components/')) return true;
   if (normalized.startsWith('/styles/')) return true;
   if (normalized.startsWith('/foundations/')) return true;
@@ -131,23 +132,15 @@ function classifyPublicDocsRoute(
   if (isBundleCandidateWithoutRichNavigation && (normalized === '/components' || normalized === '/styles' || normalized === '/foundations')) {
     return 'non-content-index';
   }
-  if (normalized.startsWith('/develop/android')
-    || normalized.startsWith('/develop/web')
-    || normalized.startsWith('/develop/ios')
-    || normalized.startsWith('/develop/flutter')
-    || normalized.startsWith('/develop/compose')
-    || normalized.startsWith('/develop/views')
-    || normalized.startsWith('/develop/figma')
-    || normalized.startsWith('/policies/')
+  if (normalized.startsWith('/policies/')
     || normalized.startsWith('/platform/')) {
     return 'unsupported-platform-or-policy';
   }
   if (!isDocsPath(normalized, includeBlog)) return 'outside-public-docs';
   const metadataSource = bundleEntry ?? candidate;
-  if (isUnwitnessedBundleCandidate && (!metadataSource.collectionId || !metadataSource.documentId)) return 'missing-extraction-metadata';
-  if (isBundleCandidateWithoutRichNavigation
-    && !metadataSource.exportedCarbonFileId
-    && (!metadataSource.collectionId || !metadataSource.documentId)) {
+  // Bundle-only entries need the verified page-data pair. Routes backed by site metadata,
+  // navigation, or a complete sitemap family can use the slug fallback when this pair is absent.
+  if (isUnwitnessedBundleCandidate && (!metadataSource.collectionId || !metadataSource.documentId)) {
     return 'missing-extraction-metadata';
   }
   return 'public-docs';
