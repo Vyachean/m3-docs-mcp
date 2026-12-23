@@ -143,6 +143,7 @@ describe('JSON-first extraction', () => {
           contentChunkType: 'IMAGE',
           imageUrl: 'https://example.com/flutter.png',
           captionModifierCustomName: 'Flutter widget catalog',
+          captionModifier: 'DO',
           footer: '<p>Documentation and widgets</p>'
         }] }] }]
       },
@@ -151,6 +152,7 @@ describe('JSON-first extraction', () => {
 
     expect(result.page.markdown).toContain('Flutter widget catalog');
     expect(result.page.markdown).toContain('Documentation and widgets');
+    expect(result.page.markdown).not.toContain('Do:');
   });
 
   it('renders video chunks as stable markdown instead of dropping them', async () => {

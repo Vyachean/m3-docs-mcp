@@ -1,7 +1,7 @@
 import { materialPagePath } from '../crawler-utils.js';
 import { extractRequestedTokenSets } from '../json-extraction/extract-dsdb-resource.js';
 import { extractBundleRouteTable, extractCarbonVersion, type BundleRouteEntry } from '../json-extraction/page-reference-resolver.js';
-import { parseTokenTableSystem } from '../json-extraction/schemas.js';
+import { labelCaption, parseTokenTableSystem } from '../json-extraction/schemas.js';
 import { readArtifactText } from '../raw-artifacts/artifact-store.js';
 import type { ArtifactRecord } from '../raw-artifacts/artifact-types.js';
 import { normalizeTabSlug } from '../route-coverage.js';
@@ -35,6 +35,7 @@ type RawCarbonChunk = {
   pageContentChunkCanonId: string | null;
   htmlValue: string | null;
   footer: string | null;
+  captionModifierCustomName: string | null;
   imageUrl: string | null;
   imageUrlFife: string | null;
   altText: string | null;
@@ -168,7 +169,12 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
           pageContentChunkId: readString(rawChunk.pageContentChunkId),
           pageContentChunkCanonId: readString(rawChunk.pageContentChunkCanonId),
           htmlValue: readString(rawChunk.htmlValue),
-          footer: readString(rawChunk.footer),
+          footer: labelCaption(
+            readString(rawChunk.footer) ?? readString(rawChunk.caption) ?? readString(rawChunk.captionText),
+            readString(rawChunk.captionModifier),
+            readString(rawChunk.captionModifierCustomName)
+          ),
+          captionModifierCustomName: readString(rawChunk.captionModifierCustomName),
           imageUrl: readString(rawChunk.imageUrl),
           imageUrlFife: readString(rawChunk.imageUrlFife),
           altText: readString(rawChunk.altText),
