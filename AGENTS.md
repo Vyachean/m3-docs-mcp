@@ -1,5 +1,7 @@
 # Agent instructions
 
+The server runtime supports Node.js 20 and newer. Development, tests, and CI use Node.js 22.18 or newer because the current Vitest/Vite and Stryker toolchain requires it. Keep all GitHub Actions workflows on the same Node.js version.
+
 This repository provides the `material3` MCP server for reading the official Material 3 documentation from `https://m3.material.io/`.
 
 ## Using the MCP server
