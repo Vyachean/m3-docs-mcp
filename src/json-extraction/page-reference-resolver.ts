@@ -340,7 +340,7 @@ function normalizeSlugForMatch(path: string): string {
 export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntry[]): PageReferenceResolution {
   const target = normalizeSlugForMatch(path);
   const exact = bundleRoutes.find((entry) => entry.slug === target);
-  if (exact) {
+  if (exact && (exact.documentId || exact.collectionId || exact.exportedCarbonFileId || exact.pageCanonId)) {
     return {
       pageReferenceSource: 'bundle-table',
       entry: exact,
@@ -358,6 +358,27 @@ export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntr
       bundleMatchedRoute: viaAlias.slug,
       aliasMatchedBy: 'bundle-alternate-slug'
     };
+  }
+
+  // Published tab routes are virtual routes backed by their parent's Carbon payload. Some
+  // separately discovered tab paths have no bundle route of their own, even though the parent
+  // route table entry declares the tab. Resolve only an explicitly declared parent tab here;
+  // this keeps arbitrary child paths from inheriting a parent's content reference.
+  const separator = target.lastIndexOf('/');
+  if (separator > 0) {
+    const parentSlug = target.slice(0, separator);
+    const tabSlug = target.slice(separator + 1);
+    const parent = bundleRoutes.find((entry) => entry.slug === parentSlug
+      && entry.tabs?.some((tab) => [tab.slug, tab.label, ...(tab.alternateSlugs ?? [])]
+        .some((candidate) => candidate && normalizeLabelForMatch(candidate) === normalizeLabelForMatch(tabSlug))));
+    if (parent) {
+      return {
+        pageReferenceSource: 'bundle-table',
+        entry: parent,
+        normalizedRoute: target,
+        bundleMatchedRoute: parent.slug
+      };
+    }
   }
 
   return { pageReferenceSource: 'missing', normalizedRoute: target };
