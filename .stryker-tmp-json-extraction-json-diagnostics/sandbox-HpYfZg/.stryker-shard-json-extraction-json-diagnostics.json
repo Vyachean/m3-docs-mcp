@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "vitest",
+  "packageManager": "npm",
+  "reporters": [
+    "progress",
+    "clear-text",
+    "json"
+  ],
+  "mutate": [
+    "src/json-extraction/diagnostics.ts",
+    "src/json-extraction/value-formatter.ts"
+  ],
+  "coverageAnalysis": "perTest",
+  "thresholds": {
+    "high": 80,
+    "low": 70,
+    "break": 0
+  },
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "tempDirName": ".stryker-tmp-json-extraction-json-diagnostics",
+  "jsonReporter": {
+    "fileName": "reports/mutation-shards/json-diagnostics.json"
+  }
+}
