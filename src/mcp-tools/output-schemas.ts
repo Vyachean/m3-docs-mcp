@@ -127,7 +127,10 @@ export const GetComponentTokensOutputSchema = z.object({
   message: MessageSchema,
   component: z.string(),
   found: z.boolean(),
-  tokenTables: z.array(TokenTableNodeSchema),
+  tables: z.array(z.object({ resourceId: z.string(), resourceName: z.string().nullable(), tokenSets: z.array(z.object({ tokenSetName: z.string(), displayName: z.string(), rowCount: z.number().int().nonnegative() })), rowCount: z.number().int().nonnegative(), unresolvedTokenCount: z.number().int().nonnegative() })),
+  rows: z.array(z.object({ table: z.string(), tokenSet: z.string(), token: z.object({ tokenName: z.string(), systemAliases: z.array(z.string()), values: z.array(z.object({ role: z.string(), value: z.string().nullable(), resolved: z.boolean() })) }) })),
+  truncated: z.boolean(),
+  matchingRowCount: z.number().int().nonnegative(),
 });
 
 export const GetComponentTabsOutputSchema = z.object({

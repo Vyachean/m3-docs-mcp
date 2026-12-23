@@ -432,8 +432,8 @@ describe('get_component_tokens (get-component-tokens.ts)', () => {
     const context = await loadGraphToolContext(cacheDir);
     const result = getComponentTokens(context, 'switch');
     expect(result.found).toBe(true);
-    expect(result.tokenTables).toHaveLength(1);
-    expect(result.tokenTables[0]?.tokenSets[0]?.tokens[0]?.tokenName).toBe('md.comp.switch.track.color');
+    expect(result.tables).toHaveLength(1);
+    expect(result.rows[0]?.token.tokenName).toBe('md.comp.switch.track.color');
   });
 
   it('returns not-found (without throwing) for an unmatched component', async () => {
@@ -441,7 +441,22 @@ describe('get_component_tokens (get-component-tokens.ts)', () => {
     const context = await loadGraphToolContext(cacheDir);
     const result = getComponentTokens(context, 'nonexistent-component');
     expect(result.found).toBe(false);
-    expect(result.tokenTables).toEqual([]);
+    expect(result.tables).toEqual([]);
+  });
+
+  it('caps large responses and lets filters reach all rows', async () => {
+    const graph = makeTokenTableGraph();
+    const table = graph.tokenTables[0]!;
+    const seed = table.tokenSets[0]!.tokens[0]!;
+    table.tokenSets[0]!.tokens = Array.from({ length: 900 }, (_, i) => ({ ...seed, tokenName: `md.comp.switch.token-${i}`, displayName: `Token ${i}` }));
+    await writeTokenTableGraph(graph, cacheDir);
+    const context = await loadGraphToolContext(cacheDir);
+    const result = getComponentTokens(context, 'switch');
+    expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(40_000);
+    expect(result.truncated).toBe(true);
+    const filtered = getComponentTokens(context, 'switch', { tokenSet: table.tokenSets[0]!.tokenSetName, tokenNameContains: 'token-899' });
+    expect(filtered.matchingRowCount).toBe(1);
+    expect(filtered.rows[0]?.token.tokenName).toBe('md.comp.switch.token-899');
   });
 });
 

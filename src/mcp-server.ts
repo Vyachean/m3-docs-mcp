@@ -148,14 +148,17 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_tokens', {
-    description: 'Return full decoded token/status tables for a Material 3 component, including real token names, aliases, resolved values, roles, and unresolved counts. Use get_component_overview first when you only need to know whether token data exists.',
+    description: 'Return compact token rows (capped at 40 KB) with token names, system aliases, and resolved values by theme, plus table/set row counts. Filter by table, tokenSet, or tokenNameContains to reach every row; truncated responses say how many rows remain.',
     inputSchema: {
-      componentName: z.string().trim().min(1)
+      componentName: z.string().trim().min(1),
+      table: z.string().trim().min(1).optional(),
+      tokenSet: z.string().trim().min(1).optional(),
+      tokenNameContains: z.string().trim().min(1).optional()
     },
     outputSchema: GetComponentTokensOutputSchema
-  }, async ({ componentName }) => {
+  }, async ({ componentName, table, tokenSet, tokenNameContains }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentTokens(context, componentName));
+    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains }));
   });
 
   server.registerTool('get_component_tabs', {
