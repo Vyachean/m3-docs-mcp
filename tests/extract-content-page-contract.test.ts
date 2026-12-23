@@ -224,4 +224,21 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     });
     expect(result.page.markdown).toContain(`${label}: ${caption}`);
   });
+
+  it('does not duplicate a Don’t label when an HTML caption starts with a curly apostrophe', async () => {
+    const caption = '<p>Don’t hide the control from users</p>';
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/labeled-example',
+      pageData: null,
+      contentPage: {
+        title: 'Labeled example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'IMAGE', imageUrl: 'https://example.test/image', footer: caption, captionModifier: "DON'T"
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+    expect(result.page.markdown).not.toContain("Don't: <p>");
+    expect(result.page.markdown).toContain("Don’t hide the control from users");
+  });
 });

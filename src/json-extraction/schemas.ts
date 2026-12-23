@@ -6,11 +6,13 @@ const CAPTION_MODIFIERS: Readonly<Record<string, string>> = {
   CAUTION: 'Caution'
 };
 
-export function labelCaption(footer: string | null, modifier: string | null): string | null {
+export function labelCaption(footer: string | null, modifier: string | null, customName: string | null = null): string | null {
   const label = modifier === null ? null : CAPTION_MODIFIERS[modifier.trim().toUpperCase()];
-  if (!label) return footer;
+  if (!label || customName?.trim()) return footer;
   if (!footer) return label;
-  return new RegExp(`^${label}\\b`, 'i').test(footer.trim()) ? footer : `${label}: ${footer}`;
+  const plainCaption = footer.replace(/<[^>]*>/g, '').replace(/’/g, "'").trim();
+  const normalizedLabel = label.replace(/’/g, "'");
+  return new RegExp(`^${normalizedLabel}\\b`, 'i').test(plainCaption) ? footer : `${label}: ${footer}`;
 }
 
 // ── Public utilities ──────────────────────────────────────────────────────────

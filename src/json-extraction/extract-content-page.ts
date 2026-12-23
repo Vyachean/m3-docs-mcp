@@ -276,7 +276,7 @@ async function renderChunkMarkdown(
   if (chunkType === 'IMAGE') {
     pageDiagnostic.imageCount += 1;
     const caption = chunk.footer ?? chunk.caption ?? chunk.captionText ?? null;
-    const labelledCaption = labelCaption(caption, chunk.captionModifier ?? null);
+    const labelledCaption = labelCaption(caption, chunk.captionModifier ?? null, chunk.captionModifierCustomName ?? null);
     return renderImageMarkdown(
       chunk.imageUrl ?? chunk.url ?? chunk.src ?? null,
       chunk.altText ?? chunk.alt ?? chunk.title ?? null,

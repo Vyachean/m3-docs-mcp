@@ -35,6 +35,7 @@ type RawCarbonChunk = {
   pageContentChunkCanonId: string | null;
   htmlValue: string | null;
   footer: string | null;
+  captionModifierCustomName: string | null;
   imageUrl: string | null;
   imageUrlFife: string | null;
   altText: string | null;
@@ -170,8 +171,10 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
           htmlValue: readString(rawChunk.htmlValue),
           footer: labelCaption(
             readString(rawChunk.footer) ?? readString(rawChunk.caption) ?? readString(rawChunk.captionText),
-            readString(rawChunk.captionModifier)
+            readString(rawChunk.captionModifier),
+            readString(rawChunk.captionModifierCustomName)
           ),
+          captionModifierCustomName: readString(rawChunk.captionModifierCustomName),
           imageUrl: readString(rawChunk.imageUrl),
           imageUrlFife: readString(rawChunk.imageUrlFife),
           altText: readString(rawChunk.altText),
