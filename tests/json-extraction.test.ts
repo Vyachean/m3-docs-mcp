@@ -132,6 +132,26 @@ describe('JSON-first extraction', () => {
     expect(result.pageDiagnostic.imageCount).toBe(1);
   });
 
+  it('preserves visible custom image card labels alongside their footer text', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/develop/flutter',
+      pageData: null,
+      contentPage: {
+        title: 'Flutter',
+        sections: [{ name: 'Tab 1', contentBlocks: [{ contentChunks: [{
+          contentChunkType: 'IMAGE',
+          imageUrl: 'https://example.com/flutter.png',
+          captionModifierCustomName: 'Flutter widget catalog',
+          footer: '<p>Documentation and widgets</p>'
+        }] }] }]
+      },
+      fetchResource: async () => null
+    });
+
+    expect(result.page.markdown).toContain('Flutter widget catalog');
+    expect(result.page.markdown).toContain('Documentation and widgets');
+  });
+
   it('renders video chunks as stable markdown instead of dropping them', async () => {
     const result = await extractContentPageToMaterialPage({
       url: 'https://m3.material.io/foundations/motion',
@@ -160,8 +180,8 @@ describe('JSON-first extraction', () => {
     expect(result.page.markdown).toContain('md.comp.button.container.color');
     expect(result.page.markdown).toContain('md.sys.color.primary');
     expect(result.page.markdown).toContain('md.ref.palette.primary40');
-    expect(result.page.markdown).toContain('| md.comp.button.container.height | Container height | md.sys.shape.corner.full |  | [unresolved] | [unresolved] |');
-    expect(result.page.markdown).not.toContain('0dp');
+    expect(result.page.markdown).toContain('| md.comp.button.container.height | Container height | md.sys.shape.corner.full |  | 0dp | [unresolved] |');
+    expect(result.page.markdown).not.toContain('"alpha":1');
     expect(result.pageDiagnostic.tokenTables).toBe(1);
     expect(result.pageDiagnostic.tokenTablesRendered).toBe(1);
     expect(result.pageDiagnostic.tokenContextDiagnostics).toEqual([

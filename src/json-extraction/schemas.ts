@@ -337,6 +337,7 @@ export const ContentChunkSchema = z.object({
   captionLabel: z.string().nullable().optional(),
   footerLabel: z.string().nullable().optional(),
   label: z.string().nullable().optional(),
+  captionModifierCustomName: z.string().nullable().optional(),
   // VIDEO chunk fields
   videoUrl: z.string().nullable().optional(),
   embedUrl: z.string().nullable().optional(),

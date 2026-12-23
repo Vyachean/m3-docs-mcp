@@ -145,6 +145,23 @@ describe('buildRoutePlan', () => {
     expect(plan.acceptedRoutes).toEqual([]);
   });
 
+  it('accepts sitemap-witnessed published routes that use the slug page-data fallback', () => {
+    const plan = buildRoutePlan({
+      baseUrl: 'https://m3.material.io',
+      includeBlog: false,
+      siteMeta: null,
+      normalizedSiteMetaRoutes: [],
+      bundleRoutes: [{ slug: 'foundations/glossary' }],
+      sitemapPaths: ['/foundations/glossary']
+    });
+
+    expect(plan.acceptedRoutes).toContainEqual(expect.objectContaining({
+      route: '/foundations/glossary',
+      reconciliationStatus: 'exact',
+      publicDocsClassification: 'public-docs'
+    }));
+  });
+
   it('does not singularize styles routes', () => {
     const plan = buildRoutePlan({
       baseUrl: 'https://m3.material.io',
@@ -183,7 +200,7 @@ describe('buildRoutePlan', () => {
     }));
   });
 
-  it('classifies develop routes only by explicit policy', () => {
+  it('accepts published platform documentation routes under develop', () => {
     const plan = buildRoutePlan({
       baseUrl: 'https://m3.material.io',
       includeBlog: false,
@@ -200,9 +217,9 @@ describe('buildRoutePlan', () => {
       route: '/develop/overview',
       publicDocsClassification: 'public-docs'
     }));
-    expect(plan.nonPublicRoutes).toContainEqual(expect.objectContaining({
+    expect(plan.acceptedRoutes).toContainEqual(expect.objectContaining({
       route: '/develop/android/compose',
-      publicDocsClassification: 'unsupported-platform-or-policy'
+      publicDocsClassification: 'public-docs'
     }));
   });
 

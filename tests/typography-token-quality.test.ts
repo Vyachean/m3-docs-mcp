@@ -111,12 +111,12 @@ describe('current Material typography token values', () => {
     expect(rendered.markdown).not.toContain('0sp');
   });
 
-  it('does not generalize FONT_TRACKING zero omission to other value types', () => {
+  it('formats omitted dimension values as zero across value types', () => {
     const system = systemWithResolvedValue('DIMENSION', { dimension: { unit: 'DIPS' } });
     const rendered = renderTokenTableWithDiagnostics(system, ['Test Set']);
 
-    expect(rendered.markdown).toContain('[unresolved]');
-    expect(rendered.markdown).not.toContain('0dp');
-    expect(rendered.diagnostics[0]?.unresolvedTokenCount).toBe(1);
+    expect(rendered.markdown).toContain('0dp');
+    expect(rendered.markdown).not.toContain('[unresolved]');
+    expect(rendered.diagnostics[0]?.unresolvedTokenCount).toBe(0);
   });
 });

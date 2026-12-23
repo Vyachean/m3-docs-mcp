@@ -281,9 +281,12 @@ async function renderChunkMarkdown(
     return renderImageMarkdown(
       chunk.imageUrl ?? chunk.url ?? chunk.src ?? null,
       chunk.altText ?? chunk.alt ?? chunk.title ?? null,
-      caption && label && !new RegExp(`^${label.trim()}\\b`, 'i').test(caption.trim())
-        ? `${label.trim()}: ${caption}`
-        : caption ?? label
+      [
+        chunk.captionModifierCustomName?.trim(),
+        caption && label && !new RegExp(`^${label.trim()}\\b`, 'i').test(caption.trim())
+          ? `${label.trim()}: ${caption}`
+          : caption ?? label
+      ].filter((value): value is string => Boolean(value?.trim())).join('\n\n') || null
     );
   }
 
@@ -300,6 +303,10 @@ async function renderChunkMarkdown(
   if (chunkType === 'RESOURCE') {
     return renderDsdbResourceChunk(decodeResourceChunk(chunk), fetchResource, pageDiagnostic, collectedTokenTables);
   }
+
+  // Carbon uses explicit EMPTY chunks for layout slots with no user-visible content.
+  // They carry no text and should not count as unsupported content or lower extraction quality.
+  if (chunkType === 'EMPTY') return '';
 
   pageDiagnostic.unknownChunkTypes.push(chunkType);
   pageDiagnostic.unresolvedResourceCount += 1;
