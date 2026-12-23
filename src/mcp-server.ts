@@ -148,17 +148,18 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_tokens', {
-    description: 'Return compact token rows (capped at 40 KB) with token names, system aliases, and resolved values by theme, plus table/set row counts. Filter by table, tokenSet, or tokenNameContains to reach every row; truncated responses say how many rows remain.',
+    description: 'Return compact token rows (capped at 40 KB) with token names, system aliases, and resolved values by theme, plus table/set row counts. Filter by table, tokenSet, or tokenNameContains; pass the returned nextOffset as offset to page through every matching row.',
     inputSchema: {
       componentName: z.string().trim().min(1),
       table: z.string().trim().min(1).optional(),
       tokenSet: z.string().trim().min(1).optional(),
-      tokenNameContains: z.string().trim().min(1).optional()
+      tokenNameContains: z.string().trim().min(1).optional(),
+      offset: z.number().int().nonnegative().optional()
     },
     outputSchema: GetComponentTokensOutputSchema
-  }, async ({ componentName, table, tokenSet, tokenNameContains }) => {
+  }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains }));
+    return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }));
   });
 
   server.registerTool('get_component_tabs', {
@@ -173,14 +174,15 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('get_component_resources', {
-    description: 'Return full resources (images, videos, token tables, status tables) referenced by a Material 3 component. Use get_component_overview first when counts are sufficient.',
+    description: 'Return resources (images, videos, token tables, status tables) referenced by a Material 3 component, capped at 40 KB. Pass the returned nextOffset as offset to page through every resource.',
     inputSchema: {
-      componentName: z.string().trim().min(1)
+      componentName: z.string().trim().min(1),
+      offset: z.number().int().nonnegative().optional()
     },
     outputSchema: GetComponentResourcesOutputSchema
-  }, async ({ componentName }) => {
+  }, async ({ componentName, offset }) => {
     const context = await loadGraphToolContext(cacheDir);
-    return jsonResult(getComponentResources(context, componentName));
+    return jsonResult(getComponentResources(context, componentName, { offset }));
   });
 
   server.registerTool('material_docs_cache_status', {

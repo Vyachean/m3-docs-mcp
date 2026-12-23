@@ -454,9 +454,17 @@ describe('get_component_tokens (get-component-tokens.ts)', () => {
     const result = getComponentTokens(context, 'switch');
     expect(Buffer.byteLength(JSON.stringify(result))).toBeLessThanOrEqual(40_000);
     expect(result.truncated).toBe(true);
-    const filtered = getComponentTokens(context, 'switch', { tokenSet: table.tokenSets[0]!.tokenSetName, tokenNameContains: 'token-899' });
-    expect(filtered.matchingRowCount).toBe(1);
-    expect(filtered.rows[0]?.token.tokenName).toBe('md.comp.switch.token-899');
+    expect(result.nextOffset).toBe(result.rows.length);
+    const seen = [...result.rows];
+    let nextOffset = result.nextOffset;
+    while (nextOffset !== null) {
+      const page = getComponentTokens(context, 'switch', { tokenSet: table.tokenSets[0]!.tokenSetName, offset: nextOffset });
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(40_000);
+      seen.push(...page.rows);
+      nextOffset = page.nextOffset;
+    }
+    expect(seen).toHaveLength(900);
+    expect(new Set(seen.map((row) => row.token.tokenName)).size).toBe(900);
   });
 });
 
@@ -502,6 +510,30 @@ describe('get_component_resources (get-component-resources.ts)', () => {
     const result = getComponentResources(context, 'switch');
     expect(result.found).toBe(true);
     expect(result.resources).toHaveLength(1);
+  });
+
+  it('pages large resource lists under 40 KB without dropping resources', async () => {
+    const resourceGraph: ResourceGraph = {
+      schemaVersion: 1, generatedAt: '2026-06-01T00:00:00.000Z',
+      resources: Array.from({ length: 300 }, (_, i) => ({
+        resourceId: `image:components/switch/specs.md:${i}`, kind: 'image' as const, resourceName: `resource-${i}-${'x'.repeat(180)}`,
+        sourceArtifact: null, routes: ['/components/switch/specs'], pageIds: [], chunkIds: [`chunk-image-${i}`], status: 'resolved' as const, unresolvedReason: null,
+      })),
+    };
+    await writeResourceGraph(resourceGraph, cacheDir);
+    const context = await loadGraphToolContext(cacheDir);
+    const seen: string[] = [];
+    let offset = 0;
+    while (true) {
+      const page = getComponentResources(context, 'switch', { offset });
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThanOrEqual(40_000);
+      seen.push(...page.resources.map((resource) => resource.resourceId));
+      if (page.nextOffset === null) break;
+      expect(page.message).toContain(`offset ${page.nextOffset}`);
+      offset = page.nextOffset;
+    }
+    expect(seen).toHaveLength(300);
+    expect(new Set(seen).size).toBe(300);
   });
 });
 

@@ -169,13 +169,13 @@ describe('serveMcp graph-oriented tool boundary', () => {
     });
 
     await expect(callTool('get_component_tokens', { componentName: ' Buttons ' })).resolves.toEqual({ tool: 'get_component_tokens' });
-    expect(mocks.getComponentTokens).toHaveBeenCalledWith(mocks.context, 'Buttons', { table: undefined, tokenSet: undefined, tokenNameContains: undefined });
+    expect(mocks.getComponentTokens).toHaveBeenCalledWith(mocks.context, 'Buttons', { table: undefined, tokenSet: undefined, tokenNameContains: undefined, offset: undefined });
 
     await expect(callTool('get_component_tabs', { componentName: ' Buttons ' })).resolves.toEqual({ tool: 'get_component_tabs' });
     expect(mocks.getComponentTabs).toHaveBeenCalledWith(mocks.context, 'Buttons');
 
     await expect(callTool('get_component_resources', { componentName: ' Buttons ' })).resolves.toEqual({ tool: 'get_component_resources' });
-    expect(mocks.getComponentResources).toHaveBeenCalledWith(mocks.context, 'Buttons');
+    expect(mocks.getComponentResources).toHaveBeenCalledWith(mocks.context, 'Buttons', { offset: undefined });
 
     await expect(callTool('get_route_artifacts', { route: ' /components/buttons ' })).resolves.toEqual({ tool: 'get_route_artifacts' });
     expect(mocks.getRouteArtifacts).toHaveBeenCalledWith(mocks.context, '/components/buttons');

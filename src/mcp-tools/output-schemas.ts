@@ -131,6 +131,8 @@ export const GetComponentTokensOutputSchema = z.object({
   rows: z.array(z.object({ table: z.string(), tokenSet: z.string(), token: z.object({ tokenName: z.string(), systemAliases: z.array(z.string()), values: z.array(z.object({ role: z.string(), value: z.string().nullable(), resolved: z.boolean() })) }) })),
   truncated: z.boolean(),
   matchingRowCount: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(),
+  nextOffset: z.number().int().nonnegative().nullable(),
 });
 
 export const GetComponentTabsOutputSchema = z.object({
@@ -147,6 +149,10 @@ export const GetComponentResourcesOutputSchema = z.object({
   component: z.string(),
   found: z.boolean(),
   resources: z.array(ResourceNodeSchema),
+  truncated: z.boolean(),
+  matchingResourceCount: z.number().int().nonnegative(),
+  offset: z.number().int().nonnegative(),
+  nextOffset: z.number().int().nonnegative().nullable(),
 });
 
 export const GetRouteArtifactsOutputSchema = z.object({
