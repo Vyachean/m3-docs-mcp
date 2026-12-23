@@ -4,7 +4,8 @@
   "packageManager": "npm",
   "reporters": ["progress", "clear-text"],
   "mutate": [
-    "src/json-extraction/**/*.ts"
+    "src/json-extraction/**/*.ts",
+    "src/json-extraction/value-formatter.ts"
   ],
   "coverageAnalysis": "perTest",
   "thresholds": {

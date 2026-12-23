@@ -10,6 +10,7 @@
     "src/store.ts",
     "src/mcp-server.ts",
     "src/json-extraction/**/*.ts",
+    "src/json-extraction/value-formatter.ts",
     "!src/index.ts",
     "!src/crawler.ts"
   ],
