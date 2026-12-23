@@ -205,4 +205,40 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     expect(result.pageDiagnostic.unknownChunkTypes).toContain('UNKNOWN_CHUNK');
     expect(result.pageDiagnostic.unresolvedResourceCount).toBe(2);
   });
+
+  it.each([
+    ['Do', 'Keep the control visible'],
+    ["Don't", 'Hide the control from users'],
+    ['Caution', 'This can cause confusion']
+  ])('preserves the %s label on image captions', async (label, caption) => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/labeled-example',
+      pageData: null,
+      contentPage: {
+        title: 'Labeled example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'IMAGE', imageUrl: 'https://example.test/image', footer: caption, captionModifier: label.toUpperCase().replace('DON’T', "DON'T")
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+    expect(result.page.markdown).toContain(`${label}: ${caption}`);
+  });
+
+  it('does not duplicate a Don’t label when an HTML caption starts with a curly apostrophe', async () => {
+    const caption = '<p>Don’t hide the control from users</p>';
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/labeled-example',
+      pageData: null,
+      contentPage: {
+        title: 'Labeled example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'IMAGE', imageUrl: 'https://example.test/image', footer: caption, captionModifier: "DON'T"
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+    expect(result.page.markdown).not.toContain("Don't: <p>");
+    expect(result.page.markdown).toContain("Don’t hide the control from users");
+  });
 });
