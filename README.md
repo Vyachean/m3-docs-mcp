@@ -258,9 +258,9 @@ Markdown text:
 - `list_routes` — list the route catalog from `graph/routes.json`, with section/coverage/search filters.
 - `get_route` — route metadata (canonical route, aliases, references, tabs, source artifacts, coverage status) for one route.
 - `get_page` — one page in a chosen view: `structured` (sections/chunks/resources/tokens from `graph/pages.json`), `markdown` (the existing Markdown-compatible view), or `raw-summary` (artifact/provenance metadata only).
-- `get_component_tokens` — token/status tables (real token names, values, roles, source artifacts) for a component, from `graph/token-tables.json`.
+- `get_component_tokens` — compact token rows (token name, system aliases, resolved values by theme) and table/set row counts, from `graph/token-tables.json`. Responses are capped at 40 KB. Pass optional `table` (resource id or name), `tokenSet` (set name or display name), `tokenNameContains` substring filters, and `offset`; when `truncated` is true, pass `nextOffset` as `offset` to continue through all matching rows.
 - `get_component_tabs` — tabs per route for a component, from `graph/routes.json`.
-- `get_component_resources` — resources (images, videos, token tables, status tables) referenced by a component's routes, from `graph/resources.json`.
+- `get_component_resources` — resources (images, videos, token tables, status tables) referenced by a component's routes, from `graph/resources.json`. Responses are capped at 40 KB; pass `nextOffset` as `offset` when `truncated` is true to retrieve the next page.
 - `get_route_artifacts` — raw artifact ids/kinds/source URLs/hashes associated with a route (metadata only, not content).
 - `get_raw_artifact` — debug/provenance tool: metadata plus a truncated content preview for one raw artifact; never dumps large raw JSON by default.
 - `explain_route_coverage` — explains why a route has its current coverage status (reasons, shared coverage group, policy-skip reason).

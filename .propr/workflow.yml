@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=https://docs.propr.dev/schemas/repository-workflow.schema.json
+
+hooks:
+  after_create: bash .propr/setup.sh
+  timeout_ms: 600000
+
+instructions: .propr/instructions.md
+
+validation:
+  - npm run check
+  - npm test
+  - npm run test:mutation:shards:check
