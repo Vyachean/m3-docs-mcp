@@ -25,7 +25,6 @@ const shards = {
   'json-page-data': [wholeFile('src/json-extraction/extract-page-data.ts')],
   'json-bundle': [wholeFile('src/json-extraction/json-bundle.ts')],
   'json-schemas': [wholeFile('src/json-extraction/schemas.ts')],
-  'json-value-formatter': [wholeFile('src/json-extraction/value-formatter.ts')],
   'json-render-markdown-1': [lineRange(RENDER_MARKDOWN, 1, 150)],
   'json-render-markdown-2': [lineRange(RENDER_MARKDOWN, 151, 298)],
   'json-render-markdown-3': [lineRange(RENDER_MARKDOWN, 299, 399)],
@@ -38,7 +37,10 @@ const shards = {
     wholeFile('src/json-extraction/fetch-json-page.ts'),
     wholeFile('src/json-extraction/fetch-site-meta.ts')
   ],
-  'json-diagnostics': [wholeFile('src/json-extraction/diagnostics.ts')],
+  'json-diagnostics': [
+    wholeFile('src/json-extraction/diagnostics.ts'),
+    wholeFile('src/json-extraction/value-formatter.ts')
+  ],
   'json-normalize-routes': [wholeFile('src/json-extraction/normalize-routes.ts')],
   'json-page-reference-1': [lineRange(PAGE_REFERENCE, 1, 133)],
   'json-page-reference-2': [lineRange(PAGE_REFERENCE, 134, 286)],
@@ -58,7 +60,6 @@ const jsonShards = [
   'json-page-data',
   'json-bundle',
   'json-schemas',
-  'json-value-formatter',
   'json-render-markdown-1',
   'json-render-markdown-2',
   'json-render-markdown-3',
