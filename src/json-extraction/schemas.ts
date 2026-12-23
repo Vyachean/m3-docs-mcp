@@ -110,7 +110,7 @@ function normalizeStringArray(values: unknown[]): string[] {
 // so TypeScript resolves r.data as the schema's output type without any assertion.
 function _parseItems<S extends z.ZodTypeAny>(schema: S, raw: unknown): Array<z.infer<S>> {
   return asArray(raw).flatMap((item) => {
-    const r: z.SafeParseReturnType<z.input<S>, z.infer<S>> = schema.safeParse(item);
+    const r = schema.safeParse(item);
     return r.success ? [r.data] : [];
   });
 }
@@ -169,7 +169,7 @@ const ReferenceNodeSchema: z.ZodType<DecodedReferenceNode> = z.lazy(() =>
 const ContextTreeEntrySchema = z.object({
   contextTags: z.array(z.string()).catch([]),
   referenceTree: (ReferenceNodeSchema as z.ZodType<DecodedReferenceNode>).catch({ tokenName: '', childNodes: [] }),
-  resolvedValue: z.record(z.unknown()).catch({}),
+  resolvedValue: z.record(z.string(), z.unknown()).catch({}),
 });
 export type DecodedContextTreeEntry = z.infer<typeof ContextTreeEntrySchema>;
 
@@ -193,11 +193,11 @@ const ContextualReferenceTreesSchema = z.unknown().transform(
 );
 
 export const TokenTableSystemSchema = z.object({
-  tokens: z.unknown().transform((raw) => _parseItems(TokenItemSchema, raw)),
-  tokenSets: z.unknown().transform((raw) => _parseItems(TokenSetItemSchema, raw)),
-  tags: z.unknown().transform((raw) => _parseItems(TagItemSchema, raw)),
-  contextTagGroups: z.unknown().transform((raw) => _parseItems(ContextTagGroupItemSchema, raw)),
-  contextualReferenceTrees: ContextualReferenceTreesSchema,
+  tokens: z.unknown().optional().transform((raw) => _parseItems(TokenItemSchema, raw)),
+  tokenSets: z.unknown().optional().transform((raw) => _parseItems(TokenSetItemSchema, raw)),
+  tags: z.unknown().optional().transform((raw) => _parseItems(TagItemSchema, raw)),
+  contextTagGroups: z.unknown().optional().transform((raw) => _parseItems(ContextTagGroupItemSchema, raw)),
+  contextualReferenceTrees: ContextualReferenceTreesSchema.optional().transform((raw) => raw ?? {}),
 });
 
 export type DecodedTokenTableSystem = z.infer<typeof TokenTableSystemSchema>;
