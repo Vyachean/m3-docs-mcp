@@ -275,10 +275,15 @@ async function renderChunkMarkdown(
 
   if (chunkType === 'IMAGE') {
     pageDiagnostic.imageCount += 1;
+    const caption = chunk.footer ?? chunk.caption ?? chunk.captionText ?? null;
+    const label = [chunk.captionLabel, chunk.footerLabel, chunk.label]
+      .find((value) => value && /^(do|don't|don’t|caution)$/i.test(value.trim()));
     return renderImageMarkdown(
       chunk.imageUrl ?? chunk.url ?? chunk.src ?? null,
       chunk.altText ?? chunk.alt ?? chunk.title ?? null,
-      chunk.footer ?? chunk.caption ?? chunk.captionText ?? null
+      caption && label && !new RegExp(`^${label.trim()}\\b`, 'i').test(caption.trim())
+        ? `${label.trim()}: ${caption}`
+        : caption ?? label
     );
   }
 

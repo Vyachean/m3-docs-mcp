@@ -168,7 +168,7 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
           pageContentChunkId: readString(rawChunk.pageContentChunkId),
           pageContentChunkCanonId: readString(rawChunk.pageContentChunkCanonId),
           htmlValue: readString(rawChunk.htmlValue),
-          footer: readString(rawChunk.footer),
+          footer: labelledCaption(rawChunk),
           imageUrl: readString(rawChunk.imageUrl),
           imageUrlFife: readString(rawChunk.imageUrlFife),
           altText: readString(rawChunk.altText),
@@ -201,6 +201,16 @@ function decodeCarbonPage(raw: unknown): RawCarbonPage | null {
     slug: readString(raw.slug),
     sections,
   };
+}
+
+function labelledCaption(chunk: Record<string, unknown>): string | null {
+  const footer = readString(chunk.footer) ?? readString(chunk.caption) ?? readString(chunk.captionText);
+  const label = [chunk.captionLabel, chunk.footerLabel, chunk.label]
+    .map(readString)
+    .find((value) => value && /^(do|don't|don’t|caution)$/i.test(value.trim()));
+  if (!label) return footer;
+  if (!footer) return label.trim();
+  return new RegExp(`^${label.trim()}\\b`, 'i').test(footer.trim()) ? footer : `${label.trim()}: ${footer}`;
 }
 
 function findDsdbArtifact(
