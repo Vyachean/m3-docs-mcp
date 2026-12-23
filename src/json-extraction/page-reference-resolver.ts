@@ -340,15 +340,6 @@ function normalizeSlugForMatch(path: string): string {
 export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntry[]): PageReferenceResolution {
   const target = normalizeSlugForMatch(path);
   const exact = bundleRoutes.find((entry) => entry.slug === target);
-  if (exact && (exact.documentId || exact.collectionId || exact.exportedCarbonFileId || exact.pageCanonId)) {
-    return {
-      pageReferenceSource: 'bundle-table',
-      entry: exact,
-      normalizedRoute: target,
-      bundleMatchedRoute: exact.slug
-    };
-  }
-
   const viaAlias = bundleRoutes.find((entry) => entry.alternateSlugs?.includes(target));
   if (viaAlias) {
     return {
@@ -360,10 +351,10 @@ export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntr
     };
   }
 
-  // Published tab routes are virtual routes backed by their parent's Carbon payload. Some
-  // separately discovered tab paths have no bundle route of their own, even though the parent
-  // route table entry declares the tab. Resolve only an explicitly declared parent tab here;
-  // this keeps arbitrary child paths from inheriting a parent's content reference.
+  // Published tab routes are virtual routes backed by their parent's Carbon payload. A tab may
+  // also appear as a first-class bundle route after route discovery changes; the parent's explicit
+  // tab declaration still owns its output, so resolve it through that parent before exact matches.
+  // This keeps arbitrary child paths from inheriting a parent's content reference.
   const separator = target.lastIndexOf('/');
   if (separator > 0) {
     const parentSlug = target.slice(0, separator);
@@ -379,6 +370,15 @@ export function resolvePageReference(path: string, bundleRoutes: BundleRouteEntr
         bundleMatchedRoute: parent.slug
       };
     }
+  }
+
+  if (exact && (exact.documentId || exact.collectionId || exact.exportedCarbonFileId || exact.pageCanonId)) {
+    return {
+      pageReferenceSource: 'bundle-table',
+      entry: exact,
+      normalizedRoute: target,
+      bundleMatchedRoute: exact.slug
+    };
   }
 
   return { pageReferenceSource: 'missing', normalizedRoute: target };
