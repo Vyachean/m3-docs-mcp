@@ -57,7 +57,7 @@ type StartupRefreshState = {
   running: boolean;
   error: string | null;
   elapsedMs: number | null;
-  maxPages: number;
+  maxPages: number | null;
   concurrency: number;
   progress: CrawlProgress | null;
 };
@@ -71,8 +71,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
   const maxAgeHours = parsePositiveNumberOption('M3_DOCS_MAX_AGE_HOURS', options.maxAgeHours ?? process.env.M3_DOCS_MAX_AGE_HOURS, DEFAULT_CACHE_MAX_AGE_HOURS);
   const autoUpdate = options.autoUpdate ?? process.env.M3_DOCS_AUTO_UPDATE !== 'false';
-  const startupMaxPages = parsePositiveIntegerOption('M3_DOCS_STARTUP_MAX_PAGES', options.startupMaxPages ?? process.env.M3_DOCS_STARTUP_MAX_PAGES, 250);
-  const startupConcurrency = parseBoundedPositiveIntegerOption('M3_DOCS_STARTUP_CONCURRENCY', options.startupConcurrency ?? process.env.M3_DOCS_STARTUP_CONCURRENCY, 1, MAX_CRAWL_CONCURRENCY);
+  const startupMaxPagesInput = options.startupMaxPages ?? process.env.M3_DOCS_STARTUP_MAX_PAGES;
+  const startupMaxPages = startupMaxPagesInput === undefined ? undefined : parsePositiveIntegerOption('M3_DOCS_STARTUP_MAX_PAGES', startupMaxPagesInput);
+  const startupConcurrency = parseBoundedPositiveIntegerOption('M3_DOCS_STARTUP_CONCURRENCY', options.startupConcurrency ?? process.env.M3_DOCS_STARTUP_CONCURRENCY, 6, MAX_CRAWL_CONCURRENCY);
   const debugTools = options.debugTools ?? process.env.M3_DOCS_DEBUG_TOOLS === 'true';
   const store = new MaterialDocsStore(cacheDir);
   const startupRefresh = createStartupRefreshController(store, startupMaxPages, startupConcurrency);
@@ -94,7 +95,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentOverviewOutputSchema
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'token', 'resource']);
     return jsonResult(getComponentOverview(context, componentName));
   });
 
@@ -106,7 +107,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: SearchStructuredDocsOutputSchema
   }, async ({ query, limit }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'resource', 'token', 'section']);
     return jsonResult(searchStructuredDocs(context, query, limit));
   });
 
@@ -120,7 +121,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: ListRoutesOutputSchema
   }, async ({ section, coverageStatus, search, limit }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'index']);
     return jsonResult(listRoutes(context, { section, coverageStatus, search, limit }));
   });
 
@@ -131,7 +132,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetRouteOutputSchema
   }, async ({ route }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['route']);
     return jsonResult(getRoute(context, route));
   });
 
@@ -148,7 +149,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async ({ route, path, pathOrUrl, view, maxMarkdownChars }) => {
     const pageRoute = route ?? path ?? pathOrUrl;
     if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['page', 'artifacts']);
     return jsonResult(await getPage(context, store, { route: pageRoute, view, maxMarkdownChars }));
   });
 
@@ -163,7 +164,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTokensOutputSchema
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['token']);
     return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
   });
 
@@ -174,7 +175,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTabsOutputSchema
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['route']);
     return jsonResult(getComponentTabs(context, componentName));
   });
 
@@ -186,7 +187,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentResourcesOutputSchema
   }, async ({ componentName, offset }) => {
-    const context = await loadGraphToolContext(cacheDir);
+    const context = await loadGraphToolContext(cacheDir, ['resource']);
     return jsonResult(getComponentResources(context, componentName, { offset }), true);
   });
 
@@ -299,7 +300,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       },
       outputSchema: GetRouteArtifactsOutputSchema
     }, async ({ route }) => {
-      const context = await loadGraphToolContext(cacheDir);
+      const context = await loadGraphToolContext(cacheDir, ['route', 'provenance', 'artifacts']);
       return jsonResult(getRouteArtifacts(context, route));
     });
 
@@ -312,7 +313,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       },
       outputSchema: GetRawArtifactOutputSchema
     }, async ({ artifactId, fullContent, previewChars }) => {
-      const context = await loadGraphToolContext(cacheDir);
+      const context = await loadGraphToolContext(cacheDir, ['artifacts']);
       return jsonResult(await getRawArtifact(context, { artifactId, fullContent, previewChars }));
     });
 
@@ -323,7 +324,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       },
       outputSchema: ExplainObjectOutputSchema
     }, async ({ route }) => {
-      const context = await loadGraphToolContext(cacheDir);
+      const context = await loadGraphToolContext(cacheDir, ['route', 'provenance']);
       return jsonResult(explainRouteCoverage(context, route));
     });
 
@@ -334,7 +335,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       },
       outputSchema: ExplainObjectOutputSchema
     }, async ({ resourceId }) => {
-      const context = await loadGraphToolContext(cacheDir);
+      const context = await loadGraphToolContext(cacheDir, ['resource', 'provenance']);
       return jsonResult(explainResourceResolution(context, resourceId));
     });
   }
@@ -521,14 +522,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function createStartupRefreshController(store: MaterialDocsStore, maxPages: number, concurrency: number) {
+function createStartupRefreshController(store: MaterialDocsStore, maxPages: number | undefined, concurrency: number) {
   let refreshPromise: Promise<void> | null = null;
   const state: Omit<StartupRefreshState, 'elapsedMs'> = {
     startedAt: null,
     completedAt: null,
     running: false,
     error: null,
-    maxPages,
+    maxPages: maxPages ?? null,
     concurrency,
     progress: null
   };
@@ -548,7 +549,7 @@ function createStartupRefreshController(store: MaterialDocsStore, maxPages: numb
     state.progress = null;
     refreshPromise = store.refresh({
       maxPages,
-      maxPagesExplicit: true,
+      maxPagesExplicit: maxPages !== undefined,
       concurrency,
       promotePartial: false,
       onProgress: (progress) => {

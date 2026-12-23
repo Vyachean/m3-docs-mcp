@@ -34,16 +34,20 @@ export type GraphToolContext = {
   materialIndex: MaterialIndex | null;
 };
 
-export async function loadGraphToolContext(cacheDir: string): Promise<GraphToolContext> {
+export async function loadGraphToolContext(
+  cacheDir: string,
+  include: Array<'route' | 'page' | 'resource' | 'token' | 'section' | 'provenance' | 'artifacts' | 'index'> = ['route', 'page', 'resource', 'token', 'section', 'provenance', 'artifacts', 'index']
+): Promise<GraphToolContext> {
+  const requested = new Set(include);
   const [routeGraph, pageGraph, resourceGraph, tokenTableGraph, sectionGraph, provenanceGraph, artifactIndex, materialIndex] = await Promise.all([
-    readRouteGraph(cacheDir),
-    readPageGraph(cacheDir),
-    readResourceGraph(cacheDir),
-    readTokenTableGraph(cacheDir),
-    readSectionGraph(cacheDir),
-    readProvenanceGraph(cacheDir),
-    readArtifactIndex(cacheDir),
-    readIndex(cacheDir),
+    requested.has('route') ? readRouteGraph(cacheDir) : null,
+    requested.has('page') ? readPageGraph(cacheDir) : null,
+    requested.has('resource') ? readResourceGraph(cacheDir) : null,
+    requested.has('token') ? readTokenTableGraph(cacheDir) : null,
+    requested.has('section') ? readSectionGraph(cacheDir) : null,
+    requested.has('provenance') ? readProvenanceGraph(cacheDir) : null,
+    requested.has('artifacts') ? readArtifactIndex(cacheDir) : { artifacts: [] },
+    requested.has('index') ? readIndex(cacheDir) : null,
   ]);
   return { cacheDir, routeGraph, pageGraph, resourceGraph, tokenTableGraph, sectionGraph, provenanceGraph, artifactIndex, materialIndex };
 }

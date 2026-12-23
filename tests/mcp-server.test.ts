@@ -275,7 +275,7 @@ describe('serveMcp', () => {
     await serveMcp({ cacheDir: '/cache', startupMaxPages: 125 });
     await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledWith(expect.objectContaining({
       maxPages: 125,
-      concurrency: 1,
+      concurrency: 6,
       maxPagesExplicit: true,
       promotePartial: false
     })));
@@ -324,7 +324,7 @@ describe('serveMcp', () => {
     await serveMcp({ cacheDir: '/cache', startupMaxPages: 250 });
     await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledWith(expect.objectContaining({
       maxPages: 250,
-      concurrency: 1,
+      concurrency: 6,
       maxPagesExplicit: true,
       promotePartial: false
     })));
