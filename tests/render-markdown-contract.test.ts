@@ -128,6 +128,17 @@ describe('renderDecodedSections', () => {
 });
 
 describe('Markdown normalization utilities', () => {
+  it.each(["Do", "Don't", 'Caution'])('keeps a %s caption and its text on one line after HTML rendering', (label) => {
+    const page = extractMaterialPageFromHtml(
+      `<main><h1>Example</h1><p>${label}:</p><p>Keep this guidance together.</p></main>`,
+      'https://m3.material.io/foundations/example',
+      '2026-08-17T00:00:00.000Z'
+    );
+
+    expect(page.markdown).toContain(`${label}: Keep this guidance together.`);
+    expect(page.markdown).not.toContain(`${label}:\n\nKeep this guidance together.`);
+  });
+
   it('only enlarges undersized Material image parameters', () => {
     expect(preferLargeImageUrl('https://example.test/a=w40')).toBe('https://example.test/a=w1600');
     expect(preferLargeImageUrl('https://example.test/a=w799-c')).toBe('https://example.test/a=w1600-c');
