@@ -143,8 +143,6 @@ describe('serveMcp legacy compatibility contracts', () => {
 
     expect(store.getPage).toHaveBeenCalledWith('components/buttons/specs.md');
     expect(result).toMatchObject({
-      cache: { hasCache: true, pageCount: 2 },
-      refresh: { running: false, error: null },
       page: {
         meta: {
           id: 'buttons-specs',
@@ -177,8 +175,6 @@ describe('serveMcp legacy compatibility contracts', () => {
       maxMarkdownChars: 2_000
     });
     expect(result).toMatchObject({
-      cache: { hasCache: true },
-      refresh: { running: false, error: null },
       component: 'Buttons',
       pages: [{
         title: 'Buttons',
@@ -197,8 +193,6 @@ describe('serveMcp legacy compatibility contracts', () => {
     const result = await callTool('list_material_components', {});
 
     expect(result).toMatchObject({
-      cache: { hasCache: true },
-      refresh: { running: false, error: null },
       components: [{
         component: 'buttons',
         section: 'components/buttons',

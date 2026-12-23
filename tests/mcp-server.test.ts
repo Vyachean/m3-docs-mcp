@@ -242,6 +242,10 @@ describe('serveMcp', () => {
     const pageSchema = schemaFor('get_material_page');
     expect(pageSchema.pathOrUrl.safeParse(' /components/dialogs/overview.md ').data).toBe('/components/dialogs/overview.md');
     expect(pageSchema.pathOrUrl.safeParse('').success).toBe(false);
+    const graphPageSchema = schemaFor('get_page');
+    expect(graphPageSchema.route.safeParse('/components/dialogs').data).toBe('/components/dialogs');
+    expect(graphPageSchema.path.safeParse('components/dialogs/overview.md').success).toBe(true);
+    expect(graphPageSchema.pathOrUrl.safeParse('https://m3.material.io/components/dialogs').success).toBe(true);
 
     const componentSchema = schemaFor('get_component_docs');
     expect(componentSchema.componentName.safeParse(' Dialogs ').data).toBe('Dialogs');
@@ -331,6 +335,7 @@ describe('serveMcp', () => {
       results: [{
         title: searchResult.title,
         path: searchResult.path,
+        route: '/components/dialogs/overview',
         sourceUrl: searchResult.url,
         section: searchResult.section,
         headings: searchResult.headings,

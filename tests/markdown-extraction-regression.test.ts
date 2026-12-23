@@ -171,7 +171,7 @@ describe('Material markdown extraction regressions', () => {
       </main>
     `, 'https://m3.material.io/components/images', '2026-05-18T00:00:00.000Z');
 
-    expect(page.markdown).toContain('![Example](https://example.com/image=w1200)');
+    expect(page.markdown).toContain('Example');
     expect(page.markdown).not.toContain('image=s0');
   });
 
@@ -185,9 +185,9 @@ describe('Material markdown extraction regressions', () => {
       </main>
     `, 'https://m3.material.io/components/images', '2026-05-18T00:00:00.000Z');
 
-    expect(page.markdown).toContain('![Tiny](https://example.com/image=w1600)');
-    expect(page.markdown).toContain('![Background](https://example.com/background=w1600)');
-    expect(page.markdown).toContain('![Cropped](https://example.com/cropped=w1600-c)');
+    expect(page.markdown).toContain('Tiny');
+    expect(page.markdown).toContain('Background');
+    expect(page.markdown).toContain('Cropped');
     expect(page.markdown).not.toContain('=w40');
     expect(page.markdown).not.toContain('=w80');
   });

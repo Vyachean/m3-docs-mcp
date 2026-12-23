@@ -119,7 +119,7 @@ describe('JSON-first extraction', () => {
     expect(result.page.markdown).toContain('- One line');
   });
 
-  it('renders images with normalized high-resolution URLs and captions', async () => {
+  it('renders image alt text and captions without long image URLs', async () => {
     const result = await extractContentPageToMaterialPage({
       url: 'https://m3.material.io/foundations/images',
       pageData: null,
@@ -127,7 +127,8 @@ describe('JSON-first extraction', () => {
       fetchResource: async () => null
     });
 
-    expect(result.page.markdown).toContain('![Material hero](https://example.com/material-hero=w1600)');
+    expect(result.page.markdown).toContain('Material hero');
+    expect(result.page.markdown).not.toContain('https://example.com/material-hero');
     expect(result.page.markdown).toContain('Hero caption');
     expect(result.pageDiagnostic.imageCount).toBe(1);
   });
@@ -162,7 +163,8 @@ describe('JSON-first extraction', () => {
       fetchResource: async () => null
     });
 
-    expect(result.page.markdown).toContain('[Video: Component demo](https://example.com/demo.mp4)');
+    expect(result.page.markdown).toContain('[Video: Component demo]');
+    expect(result.page.markdown).not.toContain('https://example.com/demo.mp4');
     expect(result.page.markdown).toContain('Short walkthrough');
     expect(result.pageDiagnostic.videoCount).toBe(1);
   });

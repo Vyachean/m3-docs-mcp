@@ -6,3 +6,5 @@ coverage/
 .m3-docs-cache/
 .stryker-tmp/
 tmp/
+.stryker-tmp-json-extraction-*/
+.stryker-shard-json-extraction-*.json

@@ -193,9 +193,10 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     });
 
     expect(result.page.markdown).toContain(LONG_TEXT);
-    expect(result.page.markdown).toContain('![Example image](https://example.test/image=w1600)');
+    expect(result.page.markdown).toContain('Example image');
     expect(result.page.markdown).toContain('Image caption');
-    expect(result.page.markdown).toContain('[Video: Demo](https://example.test/video)');
+    expect(result.page.markdown).toContain('[Video: Demo]');
+    expect(result.page.markdown).not.toContain('https://example.test/video');
     expect(result.page.markdown).toContain('Video footer');
     expect(result.page.markdown).toContain('Material resource placeholder: UNSUPPORTED_WIDGET');
     expect(result.page.markdown).toContain('Unsupported Material chunk: UNKNOWN_CHUNK');
@@ -204,6 +205,49 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     expect(result.pageDiagnostic.unknownResourceTypes).toContain('UNSUPPORTED_WIDGET');
     expect(result.pageDiagnostic.unknownChunkTypes).toContain('UNKNOWN_CHUNK');
     expect(result.pageDiagnostic.unresolvedResourceCount).toBe(2);
+  });
+
+  it('labels video captions and converts caption HTML to Markdown', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/video-example',
+      pageData: null,
+      contentPage: {
+        title: 'Video example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'VIDEO',
+          title: 'Demo',
+          embedUrl: 'https://example.test/video',
+          captionModifier: "DON'T",
+          caption: '<p>Hide the control from users<br><strong>when unavailable</strong></p>'
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain("Don't: Hide the control from users\n**when unavailable**");
+    expect(result.page.markdown).not.toMatch(/<\/?(?:p|br|strong|span)\b/i);
+    expect(result.page.markdown).not.toContain('https://example.test/video');
+  });
+
+  it('labels image captions and converts list HTML in the caption', async () => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/image-example',
+      pageData: null,
+      contentPage: {
+        title: 'Image example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType: 'IMAGE',
+          imageUrl: 'https://example.test/image',
+          altText: 'Example',
+          captionModifier: 'DO',
+          footer: '<p>Keep the control visible</p><ul><li>For keyboard users</li></ul>'
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain('Do: Keep the control visible\n\n- For keyboard users');
+    expect(result.page.markdown).not.toMatch(/<\/?(?:p|li|ul)\b/i);
   });
 
   it.each([
@@ -222,6 +266,7 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
       },
       fetchResource: noResource
     });
+
     expect(result.page.markdown).toContain(`${label}: ${caption}`);
   });
 
@@ -238,7 +283,29 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
       },
       fetchResource: noResource
     });
+
     expect(result.page.markdown).not.toContain("Don't: <p>");
     expect(result.page.markdown).toContain("Don’t hide the control from users");
+  });
+
+  it.each(['IMAGE', 'VIDEO'] as const)('keeps a caption label on the same line as a <p>-wrapped %s footer', async (contentChunkType) => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/labeled-media-example',
+      pageData: null,
+      contentPage: {
+        title: 'Labeled media example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType,
+          imageUrl: 'https://example.test/image',
+          embedUrl: 'https://example.test/video',
+          footer: '<p>Keep the guidance beside its label</p>',
+          captionModifier: "DON'T"
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain("Don't: Keep the guidance beside its label");
+    expect(result.page.markdown).not.toContain("Don't:\n\nKeep the guidance beside its label");
   });
 });
