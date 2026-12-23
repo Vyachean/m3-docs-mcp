@@ -647,13 +647,15 @@ function escapeHtmlText(value: string): string {
 }
 
 function postProcessMarkdown(markdown: string): string {
-  const lines = markdown
+  const normalizedMarkdown = markdown
     .replace(/\r\n/g, '\n')
     .replace(/[^\S\n]+$/gm, '')
     .replace(/​/g, '')
     .replace(/!\[([^\]]*)\]\(([^)]*=w\d+[^)]*)\)\s*!\[\1\]\(([^)]*=s0[^)]*)\)/g, '![$1]($2)')
     .replace(/!\[([^\]]*)\]\(([^)]*=s0[^)]*)\)\s*!\[\1\]\(([^)]*=w\d+[^)]*)\)/g, '![$1]($3)')
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_match, alt: string) => alt.trim() ? `[Image: ${alt.trim()}]` : '')
+    .replace(/(^|\n)(Do|Don't|Caution):\n\n(?=\S)/g, '$1$2: ');
+  const lines = normalizedMarkdown
     .split('\n');
 
   const cleaned: string[] = [];

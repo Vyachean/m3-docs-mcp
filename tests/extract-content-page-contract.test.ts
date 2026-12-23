@@ -224,7 +224,7 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
       fetchResource: noResource
     });
 
-    expect(result.page.markdown).toContain("Don't:\n\nHide the control from users\n**when unavailable**");
+    expect(result.page.markdown).toContain("Don't: Hide the control from users\n**when unavailable**");
     expect(result.page.markdown).not.toMatch(/<\/?(?:p|br|strong|span)\b/i);
     expect(result.page.markdown).not.toContain('https://example.test/video');
   });
@@ -246,7 +246,7 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
       fetchResource: noResource
     });
 
-    expect(result.page.markdown).toContain('Do:\n\nKeep the control visible\n\n- For keyboard users');
+    expect(result.page.markdown).toContain('Do: Keep the control visible\n\n- For keyboard users');
     expect(result.page.markdown).not.toMatch(/<\/?(?:p|li|ul)\b/i);
   });
 
@@ -286,5 +286,26 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
 
     expect(result.page.markdown).not.toContain("Don't: <p>");
     expect(result.page.markdown).toContain("Don’t hide the control from users");
+  });
+
+  it.each(['IMAGE', 'VIDEO'] as const)('keeps a caption label on the same line as a <p>-wrapped %s footer', async (contentChunkType) => {
+    const result = await extractContentPageToMaterialPage({
+      url: 'https://m3.material.io/foundations/labeled-media-example',
+      pageData: null,
+      contentPage: {
+        title: 'Labeled media example',
+        sections: [{ title: 'Examples', blocks: [{ chunks: [{
+          contentChunkType,
+          imageUrl: 'https://example.test/image',
+          embedUrl: 'https://example.test/video',
+          footer: '<p>Keep the guidance beside its label</p>',
+          captionModifier: "DON'T"
+        }] }] }]
+      },
+      fetchResource: noResource
+    });
+
+    expect(result.page.markdown).toContain("Don't: Keep the guidance beside its label");
+    expect(result.page.markdown).not.toContain("Don't:\n\nKeep the guidance beside its label");
   });
 });
