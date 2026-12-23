@@ -41,6 +41,17 @@ export const REQUIRED_PAGE_PATHS: readonly string[] = [
   'pages/components/lists/specs.md',
   'pages/components/segmented-buttons/overview.md',
   'pages/components/segmented-buttons/specs.md',
+  'pages/foundations/glossary.md',
+  'pages/foundations/layout/bidirectionality-rtl.md',
+  'pages/styles/color/advanced/overview.md',
+  'pages/styles/color/advanced/apply-colors.md',
+  'pages/styles/color/advanced/define-new-colors.md',
+  'pages/styles/color/advanced/adjust-existing-colors.md',
+  'pages/develop.md',
+  'pages/develop/flutter.md',
+  'pages/develop/web.md',
+  'pages/develop/android/jetpack-compose.md',
+  'pages/develop/android/mdc-android.md',
 ];
 
 export const PLACEHOLDER_PATTERNS: readonly string[] = [

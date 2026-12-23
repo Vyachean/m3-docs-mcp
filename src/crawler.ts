@@ -2286,8 +2286,7 @@ async function crawlIntoCache(cacheDir: string, options: CrawlOptions, previousI
         const independentlyDiscoveredPublicRoute = route.sources.some((source) =>
           source === 'site_meta' || source === 'nav_drawer' || source === 'sitemap' || source === 'rendered_nav'
         );
-        if ((independentlyDiscoveredPublicRoute && route.publicDocsClassification === 'public-docs')
-          || route.publicDocsClassification === 'missing-extraction-metadata') {
+        if (independentlyDiscoveredPublicRoute && route.publicDocsClassification === 'public-docs') {
           ensureRouteCoverageEntry({
             sourceRoute: route.route,
             canonicalRoute: route.canonicalRoute ?? route.route,

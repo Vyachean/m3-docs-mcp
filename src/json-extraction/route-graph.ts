@@ -39,7 +39,6 @@ function isDocsPath(path: string, includeBlog: boolean): boolean {
   const normalized = normalizeRoute(path);
   if (normalized.startsWith('/go/')) return false;
   if (normalized === '/components' || normalized === '/styles' || normalized === '/foundations') return true;
-  if (normalized === '/get-started') return true;
   if (normalized === '/develop') return true;
   if (normalized.startsWith('/components/')) return true;
   if (normalized.startsWith('/styles/')) return true;
