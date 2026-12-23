@@ -108,6 +108,17 @@ export const REQUIRED_RENDERER_ROUTES: readonly string[] = [
   '/components/lists/specs',
   '/styles/color/roles',
   '/foundations/design-tokens/overview',
+  '/foundations/glossary',
+  '/foundations/layout/bidirectionality-rtl',
+  '/styles/color/advanced/overview',
+  '/styles/color/advanced/apply-colors',
+  '/styles/color/advanced/define-new-colors',
+  '/styles/color/advanced/adjust-existing-colors',
+  '/develop',
+  '/develop/android',
+  '/develop/flutter',
+  '/develop/web',
+  '/get-started',
 ];
 
 export function isRequiredRendererRoute(route: string): boolean {

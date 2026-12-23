@@ -128,6 +128,19 @@ describe('resolvePageReference', () => {
     }
   });
 
+  it('does not resolve an undeclared child through its parent', () => {
+    const result = resolvePageReference('/foundations/layout/canonical-examples/unknown', [
+      {
+        slug: 'foundations/layout/canonical-examples',
+        documentId: 'parent-doc',
+        collectionId: 'FoundationsM3',
+        tabs: [{ label: 'Overview', slug: 'overview' }]
+      }
+    ]);
+
+    expect(result.pageReferenceSource).toBe('missing');
+  });
+
   it('returns missing when no entry matches', () => {
     const result = resolvePageReference('/nonexistent', routes);
     expect(result.pageReferenceSource).toBe('missing');
