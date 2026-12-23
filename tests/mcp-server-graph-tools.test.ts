@@ -115,6 +115,7 @@ async function callTool(name: string, args: Record<string, unknown>) {
 
 describe('serveMcp graph-oriented tool boundary', () => {
   beforeEach(() => {
+    process.env.M3_DOCS_DEBUG_TOOLS = 'true';
     mocks.toolHandlers.clear();
     mocks.toolDefinitions.length = 0;
     mocks.createdStores.length = 0;

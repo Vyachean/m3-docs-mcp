@@ -51,10 +51,10 @@ describe('MCP protocol surface', () => {
       const rawArtifact = listed.tools.find((tool) => tool.name === 'get_raw_artifact');
 
       expect(listed.tools[0]?.name).toBe('get_component_overview');
-      expect(overview?.description).toContain('Primary component entry point');
+      expect(overview?.description).toContain('Summarize a component');
       expect(overview?.outputSchema).toBeDefined();
-      expect(legacySearch?.description).toContain('Compatibility/full-text tool');
-      expect(rawArtifact?.description).toContain('Troubleshooting/provenance tool');
+      expect(legacySearch?.description).toContain('Search cached Markdown');
+      expect(rawArtifact).toBeUndefined();
 
       const result = await client.callTool({
         name: 'get_component_overview',

@@ -97,7 +97,16 @@ npx -y github:Vyachean/m3-docs-mcp serve --max-age-hours 12
 npx -y github:Vyachean/m3-docs-mcp serve --startup-max-pages 500
 npx -y github:Vyachean/m3-docs-mcp serve --startup-concurrency 2
 npx -y github:Vyachean/m3-docs-mcp serve --no-auto-update
+npx -y github:Vyachean/m3-docs-mcp serve --debug-tools
 ```
+
+The default server registers 14 tools. Five crawler troubleshooting/provenance tools
+(`get_route_artifacts`, `get_raw_artifact`, `explain_route_coverage`,
+`explain_resource_resolution`, and `material_docs_cache_diagnostics`) are registered only when
+`M3_DOCS_DEBUG_TOOLS=true` or `serve --debug-tools` is set. The default `tools/list` response is
+smaller by those five definitions. The issue baseline was about 25 KB for 19 tool definitions;
+the current default `tools/list` JSON response is 19,708 bytes (14 definitions, measured with the
+MCP SDK). Debug mode restores the five definitions.
 
 `update` prints a start message after the CLI process has started. With `npx github:...`, npm may still spend time fetching and building the package before that message can appear.
 
@@ -261,16 +270,14 @@ Markdown text:
 - `get_component_tokens` — compact token rows (token name, system aliases, resolved values by theme) and table/set row counts, from `graph/token-tables.json`. Responses are capped at 40 KB. Pass optional `table` (resource id or name), `tokenSet` (set name or display name), `tokenNameContains` substring filters, and `offset`; when `truncated` is true, pass `nextOffset` as `offset` to continue through all matching rows.
 - `get_component_tabs` — tabs per route for a component, from `graph/routes.json`.
 - `get_component_resources` — resources (images, videos, token tables, status tables) referenced by a component's routes, from `graph/resources.json`. Responses are capped at 40 KB; pass `nextOffset` as `offset` when `truncated` is true to retrieve the next page.
-- `get_route_artifacts` — raw artifact ids/kinds/source URLs/hashes associated with a route (metadata only, not content).
-- `get_raw_artifact` — debug/provenance tool: metadata plus a truncated content preview for one raw artifact; never dumps large raw JSON by default.
-- `explain_route_coverage` — explains why a route has its current coverage status (reasons, shared coverage group, policy-skip reason).
-- `explain_resource_resolution` — explains a resource's resolved/unresolved status and which routes/chunks reference it.
 - `search_structured_docs` — searches the graph (route paths/titles, section headings, chunk text, token names/display names/aliases, resource names) by query text, without parsing Markdown or raw JSON. Complements `search_material_docs` (Markdown full-text) with structured-fact search — e.g. a query like `switch selected track color` or a token alias finds the owning token table and route directly.
 
 The original Markdown-oriented tools (`search_material_docs`, `get_material_page`,
 `get_component_docs`, `list_material_components`, `material_docs_cache_status`,
-`material_docs_cache_diagnostics`, `refresh_material_docs`) are unchanged and remain the tools to
-use for full-text search and for compatibility with existing agent prompts.
+`refresh_material_docs`) remain available for full-text search and compatibility. For extraction or
+coverage troubleshooting, enable debug tools with `M3_DOCS_DEBUG_TOOLS=true` or `serve --debug-tools`;
+this also exposes `material_docs_cache_diagnostics` and the four graph provenance tools described
+above.
 
 ## Browser oracle (validation only, not the crawler)
 

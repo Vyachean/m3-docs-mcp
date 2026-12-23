@@ -108,6 +108,9 @@ async function callTool(name: string, args: Record<string, unknown>) {
 
 describe('serveMcp legacy compatibility contracts', () => {
   beforeEach(() => {
+    process.env.M3_DOCS_DEBUG_TOOLS = 'true';
+  });
+  beforeEach(() => {
     mocks.handlers.clear();
     mocks.schemas.clear();
     mocks.outputSchemas.clear();
