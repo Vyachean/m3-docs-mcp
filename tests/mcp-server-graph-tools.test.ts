@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
   const toolDefinitions: ToolDefinition[] = [];
   const createdStores: object[] = [];
   const context = { marker: 'graph-context' };
-  const loadGraphToolContext = vi.fn(async (_cacheDir: string) => context);
+  const loadGraphToolContext = vi.fn(async (_cacheDir: string, _include?: string[]) => context);
   const syncTool = (name: string) => vi.fn((..._args: unknown[]) => ({ tool: name }));
   const asyncTool = (name: string) => vi.fn(async (..._args: unknown[]) => ({ tool: name }));
 
@@ -202,7 +202,11 @@ describe('serveMcp graph-oriented tool boundary', () => {
     expect(mocks.searchStructuredDocs).toHaveBeenCalledWith(mocks.context, 'button tokens', 9);
 
     expect(mocks.loadGraphToolContext).toHaveBeenCalledTimes(12);
-    expect(mocks.loadGraphToolContext).toHaveBeenCalledWith('/cache');
+    expect(mocks.loadGraphToolContext.mock.calls.map((call) => call[1])).toEqual([
+      ['route', 'page', 'token', 'resource'], ['route', 'page', 'index'], ['route'], ['page', 'artifacts'],
+      ['token'], ['route'], ['resource'], ['route', 'provenance', 'artifacts'], ['artifacts'],
+      ['route', 'provenance'], ['resource', 'provenance'], ['route', 'page', 'resource', 'token', 'section']
+    ]);
   });
 
   it('serializes token and resource tool results compactly on the wire', async () => {

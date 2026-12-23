@@ -145,7 +145,9 @@ The default minimum is 10 pages, so interrupting the command or crawling fewer t
 
 `--max-age-hours` marks cache status as fresh/stale and controls whether startup auto-update is needed. The default is 168 hours, or 7 days. It does not make read/search tool calls block on a refresh.
 
-`--concurrency` controls the maximum number of simultaneous crawl workers. The normal deterministic JSON phases use that limit directly; if `--allow-browser-fallback` is explicitly enabled, the browser fallback/recovery phases obey the same cap. The default is 1 (sequential), values above 8 are rejected, and higher values trade more network concurrency for faster refreshes.
+`--concurrency` controls the maximum number of simultaneous crawl workers. The normal deterministic JSON phases use that limit directly; if `--allow-browser-fallback` is explicitly enabled, the browser fallback/recovery phases obey the same cap. The default is 1 for manual `update` and 6 for the background refresh started by `serve`; values above 8 are rejected.
+
+The `serve` startup refresh uses a full refresh with no page limit by default. Set `--startup-max-pages` (or `M3_DOCS_STARTUP_MAX_PAGES`) only when you intentionally want a limited refresh. Startup concurrency defaults to 6 and can be changed with `--startup-concurrency` or `M3_DOCS_STARTUP_CONCURRENCY`.
 
 `--allow-browser-fallback` explicitly opts the `update` CLI into Playwright network/DOM fallback when deterministic JSON extraction cannot cover a route. It is off by default. `--headed` only changes how that explicitly enabled fallback browser is launched and has no effect on the normal browser-free update path.
 
