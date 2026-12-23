@@ -45,31 +45,38 @@ describe('createMaterialPageFromBody', () => {
 describe('standalone media and placeholder rendering', () => {
   it('renders images with preferred sizing, captions, and empty-url handling', () => {
     expect(renderImageMarkdown(' https://example.test/image=w40 ', 'Diagram', ' Caption ')).toBe(
-      'Diagram\n\nCaption'
+      '[Image: Diagram]\n\nCaption'
     );
     expect(renderImageMarkdown('https://example.test/image=w1200', null, null)).toBe(
       ''
     );
-    expect(renderImageMarkdown('   ', 'Ignored')).toBe('Ignored');
+    expect(renderImageMarkdown('   ', 'Ignored')).toBe('[Image: Ignored]');
     expect(renderImageMarkdown(null)).toBe('');
   });
 
-  it('renders linked and unlinked videos using title/alt fallback order', () => {
+  it('renders videos using title/alt fallback order without exposing media URLs', () => {
     expect(renderVideoMarkdown({
       url: ' https://example.test/demo.mp4 ',
       title: ' Demo ',
       altText: 'Alternative',
       footer: ' Footer '
-    })).toBe('[Video: Demo](https://example.test/demo.mp4)\n\nFooter');
+    })).toBe('[Video: Demo]\n\nFooter');
 
-    expect(renderVideoMarkdown({ title: ' ', altText: ' Alternative ' })).toBe('Video: Alternative');
-    expect(renderVideoMarkdown({})).toBe('Video: Video');
+    expect(renderVideoMarkdown({ title: ' ', altText: ' Alternative ' })).toBe('[Video: Alternative]');
+    expect(renderVideoMarkdown({})).toBe('[Video: Video]');
   });
 
   it('renders resource placeholders with an explicit label and compact details', () => {
     expect(renderResourcePlaceholder('UNKNOWN_RESOURCE', { resource: 'button', reason: 'missing' })).toBe(
       '> Material resource placeholder: UNKNOWN_RESOURCE\n> {"resource":"button","reason":"missing"}'
     );
+  });
+});
+
+describe('presentational HTML conversion', () => {
+  it('converts paragraphs, breaks, emphasis, and lists while keeping table cells intact', () => {
+    expect(renderHtmlToMarkdown('<p>One<br>two <strong>bold</strong></p><ol><li>First</li><li>Second</li></ol><span>plain</span>')).toContain('One\ntwo **bold**\n\n1. First\n2. Second\n\nplain');
+    expect(renderHtmlToMarkdown('<table><tr><td><p>One</p><p>Two</p></td></tr></table>')).toContain('| One / Two |');
   });
 });
 

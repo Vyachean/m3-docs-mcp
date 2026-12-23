@@ -161,7 +161,8 @@ describe('JSON-first extraction', () => {
       fetchResource: async () => null
     });
 
-    expect(result.page.markdown).toContain('[Video: Component demo](https://example.com/demo.mp4)');
+    expect(result.page.markdown).toContain('[Video: Component demo]');
+    expect(result.page.markdown).not.toContain('https://example.com/demo.mp4');
     expect(result.page.markdown).toContain('Short walkthrough');
     expect(result.pageDiagnostic.videoCount).toBe(1);
   });

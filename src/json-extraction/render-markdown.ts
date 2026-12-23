@@ -118,8 +118,8 @@ export function renderHtmlToMarkdown(html: string, tokenSystem?: DecodedTokenTab
 
 export function renderImageMarkdown(imageUrl: string | null | undefined, altText?: string | null, footer?: string | null): string {
   void imageUrl;
-  const image = altText?.trim() ? escapeMarkdownAttribute(altText.trim()) : '';
-  const caption = footer?.trim() ? `\n\n${footer.replace(/<\/?(?:p|span|div|ol|ul|li)(?:\s[^>]*)?>/gi, '').trim()}` : '';
+  const image = altText?.trim() ? `[Image: ${escapeMarkdownAttribute(altText.trim())}]` : '';
+  const caption = footer?.trim() ? `\n\n${renderHtmlToMarkdown(footer)}` : '';
   return `${image}${caption}`;
 }
 
@@ -135,10 +135,9 @@ export function renderVideoMarkdown({
   footer?: string | null;
 }): string {
   const label = [title, altText].find((value) => value && value.trim())?.trim() ?? 'Video';
-  const lines = [
-    url?.trim() ? `[Video: ${escapeMarkdownAttribute(label)}](${url.trim()})` : `Video: ${label}`
-  ];
-  if (footer?.trim()) lines.push(footer.trim());
+  void url;
+  const lines = [`[Video: ${escapeMarkdownAttribute(label)}]`];
+  if (footer?.trim()) lines.push(renderHtmlToMarkdown(footer));
   return lines.join('\n\n');
 }
 
@@ -180,6 +179,22 @@ function resolveDisplayTokenSets(viewer: Element, tokenSystem: DecodedTokenTable
 }
 
 function addMaterialMarkdownRules(turndown: TurndownService, tokenSystem?: DecodedTokenTableSystem): void {
+  turndown.addRule('materialPresentationalElements', {
+    filter: ['span'],
+    replacement: (content) => content
+  });
+  turndown.addRule('materialParagraphsAndBreaks', {
+    filter: ['p'],
+    replacement: (content) => `\n\n${content.trim()}\n\n`
+  });
+  turndown.addRule('materialBreaks', {
+    filter: ['br'],
+    replacement: () => '\n'
+  });
+  turndown.addRule('materialStrong', {
+    filter: ['strong', 'b'],
+    replacement: (content) => content.trim() ? `**${content.trim()}**` : ''
+  });
   turndown.addRule('materialTables', {
     filter: (node) => isElementNode(node) && nodeName(node) === 'table',
     replacement: (_content, node) => tableElementToMarkdown(turndown, node as Element)
@@ -329,7 +344,7 @@ function elementToTableCellMarkdown(turndown: TurndownService, element: Element)
   const clone = element.cloneNode(true) as Element;
   for (const nestedTable of Array.from(clone.querySelectorAll('table'))) nestedTable.remove();
   const html = clone.innerHTML || clone.textContent || '';
-  const markdown = turndown.turndown(html).replace(/\n{2,}/g, '<br>').replace(/\n/g, '<br>');
+  const markdown = turndown.turndown(html).replace(/\n{2,}/g, ' / ').replace(/\n/g, ' / ');
   return escapeMarkdownTableCell(normalizeInlineText(markdown));
 }
 
@@ -638,7 +653,7 @@ function postProcessMarkdown(markdown: string): string {
     .replace(/​/g, '')
     .replace(/!\[([^\]]*)\]\(([^)]*=w\d+[^)]*)\)\s*!\[\1\]\(([^)]*=s0[^)]*)\)/g, '![$1]($2)')
     .replace(/!\[([^\]]*)\]\(([^)]*=s0[^)]*)\)\s*!\[\1\]\(([^)]*=w\d+[^)]*)\)/g, '![$1]($3)')
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_match, alt: string) => alt.trim() ? `[Image: ${alt.trim()}]` : '')
     .split('\n');
 
   const cleaned: string[] = [];
@@ -686,7 +701,9 @@ function normalizeNoiseText(value: string): string {
 
 export function stripMarkdown(markdown: string): string {
   return markdown
-    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_match, alt: string) => alt.trim() ? `[Image: ${alt.trim()}]` : '')
+    .replace(/\[Image:\s*([^\]]*)\]/gi, '$1')
+    .replace(/\[Video:\s*([^\]]*)\]/gi, '$1')
     .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '$1')
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/[*_`~]/g, '')

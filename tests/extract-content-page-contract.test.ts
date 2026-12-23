@@ -195,7 +195,8 @@ describe('extractContentPageToMaterialPage fallback and inferred chunk contracts
     expect(result.page.markdown).toContain(LONG_TEXT);
     expect(result.page.markdown).toContain('Example image');
     expect(result.page.markdown).toContain('Image caption');
-    expect(result.page.markdown).toContain('[Video: Demo](https://example.test/video)');
+    expect(result.page.markdown).toContain('[Video: Demo]');
+    expect(result.page.markdown).not.toContain('https://example.test/video');
     expect(result.page.markdown).toContain('Video footer');
     expect(result.page.markdown).toContain('Material resource placeholder: UNSUPPORTED_WIDGET');
     expect(result.page.markdown).toContain('Unsupported Material chunk: UNKNOWN_CHUNK');
