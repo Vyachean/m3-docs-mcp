@@ -92,7 +92,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       query: z.string().trim().min(1),
       limit: z.number().int().min(1).max(100).default(20)
     },
-    outputSchema: SearchStructuredDocsOutputSchema
+    outputSchema: SearchStructuredDocsOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ query, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'resource', 'token', 'section']);
     const result = searchStructuredDocs(context, query, limit);
@@ -117,7 +117,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       search: z.string().trim().min(1).optional(),
       limit: z.number().int().min(1).max(500).default(100)
     },
-    outputSchema: ListRoutesOutputSchema
+    outputSchema: ListRoutesOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ section, coverageStatus, search, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'index']);
     const result = listRoutes(context, { section, coverageStatus, search, limit });
@@ -583,6 +583,7 @@ async function cacheAvailability(store: MaterialDocsStore, maxAgeHours: number, 
   return {
     status,
     unavailable: jsonResult({
+      available: false,
       status,
       message: 'Material 3 docs cache is not available. Run refresh_material_docs or m3-docs-mcp update.',
       [key]: fallback

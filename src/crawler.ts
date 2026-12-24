@@ -1149,7 +1149,10 @@ export async function crawlMaterialDocs(options: CrawlOptions = {}): Promise<Mat
     const crawlResult = await crawlIntoCache(stagingCacheDir, trackingOptions, previousIndex, targetCacheDir, logger);
     crawledIndex = crawlResult.index;
     crawledDsdbState = crawlResult.dsdbState;
-    if (!options.routes?.length) {
+    if (options.routes?.length) {
+      // A targeted run replaces its whole on-demand directory, so an empty result must never be promoted.
+      assertValidIndex(crawledIndex, 1);
+    } else {
       assertValidIndex(crawledIndex, options.minPageCount ?? DEFAULT_MIN_PAGE_COUNT);
       assertSafeCachePromotion(crawledIndex, previousIndex, { force: options.force });
     }

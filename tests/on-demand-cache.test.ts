@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ pages: new Map<string, string[]>(), fresh: true, crawl: vi.fn() }));
 vi.mock('../src/crawler.js', () => ({ crawlMaterialDocs: state.crawl, discoverSitemapDocPaths: vi.fn(async () => ['/components/buttons']) }));
@@ -14,18 +14,30 @@ vi.mock('../src/graph/graph-store.js', () => ({
     return pages ? { pages: pages.map((route) => ({ route, provenance: { sourceRoute: null } })) } : null;
   }),
 }));
-import { onDemandCacheDirs, resolveRouteCacheDir, siteRoutes } from '../src/on-demand-cache.js';
+import { onDemandCacheDirs, onDemandDirName, resolveRouteCacheDir, siteRoutes, sourceRouteFor } from '../src/on-demand-cache.js';
+
+const CATALOG = ['/components', '/components/buttons', '/foundations/layout/understanding-layout', '/styles/color/roles'];
+
+async function writeGraph(dir: string): Promise<void> {
+  await mkdir(join(dir, 'graph'), { recursive: true });
+  await writeFile(join(dir, 'graph', 'pages.json'), '{}');
+}
 
 describe('on-demand route cache', () => {
   let dir: string;
   beforeEach(async () => {
     state.pages.clear(); state.fresh = true; state.crawl.mockReset();
     dir = await mkdtemp(join(tmpdir(), 'm3-demand-test-'));
-    await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: new Date().toISOString(), routes: ['/components', '/components/buttons', '/foundations/layout/understanding-layout'] }));
+    await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: new Date().toISOString(), routes: CATALOG }));
     state.crawl.mockImplementation(async ({ cacheDir, routes }: { cacheDir: string; routes: string[] }) => {
       state.pages.set(cacheDir, [routes[0].includes('foundations') ? `${routes[0]}/overview` : `${routes[0]}/guidelines`]);
+      await writeGraph(cacheDir);
     });
   });
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it('fetches one source on a miss and reuses it', async () => {
     const path = '/components/buttons/guidelines';
     expect(await resolveRouteCacheDir(dir, path)).toBe(await resolveRouteCacheDir(dir, path));
@@ -42,7 +54,7 @@ describe('on-demand route cache', () => {
     expect(state.crawl).toHaveBeenCalledTimes(1);
   });
   it('serves stale data while sharing a refresh', async () => {
-    const target = join(dir, 'on-demand/components/buttons');
+    const target = join(dir, 'on-demand', 'components%2Fbuttons');
     state.pages.set(target, ['/components/buttons/guidelines']); state.fresh = false;
     let finish!: () => void;
     state.crawl.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve; }));
@@ -51,7 +63,7 @@ describe('on-demand route cache', () => {
     expect(state.crawl).toHaveBeenCalledTimes(1);
     finish();
   });
-  it('selects the longest source prefix for a deep non-component route', async () => {
+  it('fetches the parent route for a tab page', async () => {
     await resolveRouteCacheDir(dir, '/foundations/layout/understanding-layout/overview');
     expect(state.crawl).toHaveBeenCalledWith(expect.objectContaining({ routes: ['/foundations/layout/understanding-layout'] }));
   });
@@ -63,22 +75,56 @@ describe('on-demand route cache', () => {
     await expect(resolveRouteCacheDir(dir, '/missing')).rejects.toThrow('Unknown Material 3 route');
     expect(state.crawl).not.toHaveBeenCalled();
   });
-  it('reports the requested unknown path when a known prefix fetch has no matching page', async () => {
+  it('does not crawl a parent for a path that is neither the route nor its tab parent', async () => {
     await expect(resolveRouteCacheDir(dir, '/components/nosuch/specs')).rejects.toThrow('Unknown Material 3 route: /components/nosuch/specs');
+    expect(state.crawl).not.toHaveBeenCalled();
   });
-  it('returns all ordinary on-demand cache directories', async () => {
-    await mkdir(join(dir, 'on-demand', 'components', 'buttons'), { recursive: true });
-    await mkdir(join(dir, 'on-demand', 'styles', 'color'), { recursive: true });
-    await mkdir(join(dir, 'on-demand', 'components', 'buttons', 'graph'), { recursive: true });
-    await mkdir(join(dir, 'on-demand', 'styles', 'color', 'graph'), { recursive: true });
-    await writeFile(join(dir, 'on-demand', 'components', 'buttons', 'graph', 'pages.json'), '{}');
-    await writeFile(join(dir, 'on-demand', 'styles', 'color', 'graph', 'pages.json'), '{}');
-    expect(await onDemandCacheDirs(dir)).toEqual(expect.arrayContaining([join(dir, 'on-demand', 'components', 'buttons'), join(dir, 'on-demand', 'styles', 'color')]));
+  it('reports the requested path when the fetched source has no matching page', async () => {
+    state.crawl.mockImplementation(async () => undefined);
+    await expect(resolveRouteCacheDir(dir, '/components/buttons/specs')).rejects.toThrow('Unknown Material 3 route: /components/buttons/specs');
+  });
+  it('keeps one flat directory per source route', async () => {
+    expect(onDemandDirName('/components/buttons')).toBe('components%2Fbuttons');
+    expect(onDemandDirName('/components')).toBe('components');
+    expect(await resolveRouteCacheDir(dir, '/components/buttons/guidelines')).toBe(join(dir, 'on-demand', 'components%2Fbuttons'));
+  });
+  it('keeps earlier routes readable offline after fetching another route', async () => {
+    const buttons = await resolveRouteCacheDir(dir, '/components/buttons/guidelines');
+    state.crawl.mockRejectedValueOnce(new Error('offline'));
+    await expect(resolveRouteCacheDir(dir, '/styles/color/roles')).rejects.toThrow('offline');
+    await expect(resolveRouteCacheDir(dir, '/components/nosuch/specs')).rejects.toThrow('Unknown Material 3 route');
+    expect(await resolveRouteCacheDir(dir, '/components/buttons/guidelines')).toBe(buttons);
+    expect(JSON.parse(await readFile(join(buttons, 'graph', 'pages.json'), 'utf8'))).toEqual({});
+    expect(state.crawl).toHaveBeenCalledTimes(2);
+    expect((await onDemandCacheDirs(dir))).toEqual([buttons]);
+  });
+  it('returns only fully promoted on-demand directories and skips bookkeeping entries', async () => {
+    const onDemand = join(dir, 'on-demand');
+    await writeGraph(join(onDemand, 'components%2Fbuttons'));
+    await writeGraph(join(onDemand, 'styles%2Fcolor%2Froles.failed-staging'));
+    await writeGraph(join(onDemand, 'styles%2Fcolor%2Froles.previous'));
+    await writeGraph(join(onDemand, '.m3-docs-mcp-staging-abc'));
+    await mkdir(join(onDemand, 'foundations%2Fempty'), { recursive: true });
+    expect(await onDemandCacheDirs(dir)).toEqual([join(onDemand, 'components%2Fbuttons')]);
+  });
+  it('returns no directories when nothing was fetched', async () => {
+    expect(await onDemandCacheDirs(dir)).toEqual([]);
   });
   it('serves a stale catalog and starts only one background refresh', async () => {
     await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: '2000-01-01T00:00:00.000Z', routes: ['/components/buttons'] }));
     expect(await siteRoutes(dir, 1)).toEqual(['/components/buttons']);
     expect(await siteRoutes(dir, 1)).toEqual(['/components/buttons']);
     await vi.waitFor(async () => expect(JSON.parse(await readFile(join(dir, 'site-routes.json'), 'utf8')).capturedAt).not.toBe('2000-01-01T00:00:00.000Z'));
+  });
+});
+
+describe('sourceRouteFor', () => {
+  it('prefers the requested path, then its immediate parent', () => {
+    expect(sourceRouteFor(CATALOG, '/components/buttons')).toBe('/components/buttons');
+    expect(sourceRouteFor(CATALOG, '/components/buttons/guidelines')).toBe('/components/buttons');
+  });
+  it('returns undefined for anything else', () => {
+    expect(sourceRouteFor(CATALOG, '/components/nosuch/specs')).toBeUndefined();
+    expect(sourceRouteFor(CATALOG, '/')).toBeUndefined();
   });
 });
