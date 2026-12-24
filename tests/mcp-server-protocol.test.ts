@@ -31,7 +31,7 @@ describe('MCP protocol surface', () => {
       configuredServer = this;
     });
 
-    await serveMcp({ cacheDir, autoUpdate: false });
+    await serveMcp({ cacheDir });
     expect(configuredServer).not.toBeNull();
     connectSpy.mockRestore();
 

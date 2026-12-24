@@ -39,9 +39,7 @@ Build or refresh the documentation cache directly:
 npx -y github:Vyachean/m3-docs-mcp update
 ```
 
-On startup, the server checks the local cache. If the cache is missing or stale, it starts the same deterministic JSON-based refresh in the background. Normal read/search tool calls do not wait for the crawl and therefore should not hit short MCP client tool timeouts. While the first cache is being built, read/search tools return cache status and ask the client to retry after the background refresh completes.
-
-If the cache exists but is stale, tools continue answering from the existing cache while the refresh runs. A failed background refresh leaves that stale cache available and exposes the error through refresh status. Concurrent startup and manual refresh requests are deduplicated inside the running server so only one crawl promotes the cache at a time.
+`serve` never starts a full site crawl. Each read uses cached data when available; otherwise it fetches only the requested route or resources, returns the result, and keeps it for later calls. Stale cached entries are returned immediately and only those entries are refreshed in the background. Full crawls run only when explicitly requested with `update` or `refresh_material_docs`. On a partial cache, search covers cached full text and route titles for the remaining routes, and identifies that full-text coverage is incomplete.
 
 Install Playwright Chromium only when you need strict browser-oracle/full verification or intentionally opt into browser fallback:
 
@@ -94,9 +92,6 @@ npx -y github:Vyachean/m3-docs-mcp update --include-blog
 npx -y github:Vyachean/m3-docs-mcp serve
 npx -y github:Vyachean/m3-docs-mcp serve --cache-dir /path/to/cache
 npx -y github:Vyachean/m3-docs-mcp serve --max-age-hours 12
-npx -y github:Vyachean/m3-docs-mcp serve --startup-max-pages 500
-npx -y github:Vyachean/m3-docs-mcp serve --startup-concurrency 2
-npx -y github:Vyachean/m3-docs-mcp serve --no-auto-update
 npx -y github:Vyachean/m3-docs-mcp serve --debug-tools
 ```
 
@@ -143,11 +138,9 @@ On failure, it preserves the temp cache directory and prints:
 
 The default minimum is 10 pages, so interrupting the command or crawling fewer than 10 accepted pages intentionally leaves the existing cache unchanged.
 
-`--max-age-hours` marks cache status as fresh/stale and controls whether startup auto-update is needed. The default is 168 hours, or 7 days. It does not make read/search tool calls block on a refresh.
+`--max-age-hours` marks cache status as fresh/stale. The default is 168 hours, or 7 days.
 
-`--concurrency` controls the maximum number of simultaneous crawl workers. The normal deterministic JSON phases use that limit directly; if `--allow-browser-fallback` is explicitly enabled, the browser fallback/recovery phases obey the same cap. The default is 1 for manual `update` and 6 for the background refresh started by `serve`; values above 8 are rejected.
-
-The `serve` startup refresh uses a full refresh with no page limit by default. Set `--startup-max-pages` (or `M3_DOCS_STARTUP_MAX_PAGES`) only when you intentionally want a limited refresh. Startup concurrency defaults to 6 and can be changed with `--startup-concurrency` or `M3_DOCS_STARTUP_CONCURRENCY`.
+`--concurrency` controls the maximum number of simultaneous crawl workers for explicit `update` refreshes. The default is 1; values above 8 are rejected.
 
 `--allow-browser-fallback` explicitly opts the `update` CLI into Playwright network/DOM fallback when deterministic JSON extraction cannot cover a route. It is off by default. `--headed` only changes how that explicitly enabled fallback browser is launched and has no effect on the normal browser-free update path.
 
@@ -385,9 +378,6 @@ failed validation" from "the verification pipeline found a problem in an otherwi
 
 - `M3_DOCS_CACHE_DIR`: override the local cache directory.
 - `M3_DOCS_MAX_AGE_HOURS`: override the cache freshness threshold used by `serve`.
-- `M3_DOCS_AUTO_UPDATE=false`: disable startup background refresh.
-- `M3_DOCS_STARTUP_MAX_PAGES`: override the automatic startup crawl page limit.
-- `M3_DOCS_STARTUP_CONCURRENCY`: override automatic startup crawl concurrency.
 
 ## Cache location
 
@@ -501,7 +491,7 @@ Lists compact component entries discovered under `components/*`.
 
 ### `material_docs_cache_status`
 
-Returns local cache status and startup background refresh status. The default `status` payload is compact: cache path, freshness, age/TTL, counts, source, `coverageHealth`, and `qualitySummary`.
+Returns local cache status. The default `status` payload is compact: cache path, freshness, age/TTL, counts, source, `coverageHealth`, and `qualitySummary`.
 
 ### `material_docs_cache_diagnostics`
 
@@ -530,7 +520,7 @@ Arguments:
 - Cached docs are stored locally for the user running the MCP server.
 - The Git package should not include a full public mirror of Material documentation.
 - Normal read/search tools must not trigger or wait for a long crawl.
-- Startup cache warming may run the deterministic refresh in the background when the cache is missing or stale; it must not require Playwright Chromium.
+- `serve` must not start a full crawl; missing requested entries are fetched on demand and stale entries refresh individually in the background.
 - Playwright Chromium is required only for the strict browser oracle/full verification or an explicitly enabled CLI browser fallback.
 - Package installation must not download Playwright browsers, because MCP clients such as Codex can time out before the stdio handshake completes.
 

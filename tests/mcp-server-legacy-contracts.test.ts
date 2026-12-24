@@ -118,7 +118,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('keeps declared object output schemas on compatibility tools', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     for (const name of [
       'search_material_docs',
@@ -134,7 +134,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves the public page payload and source URL mapping', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const store = mocks.stores[0] as { getPage: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_material_page', {
@@ -159,7 +159,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves component response shape and forwards bounded rendering options', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const store = mocks.stores[0] as { getComponentDocs: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_component_docs', {
@@ -188,7 +188,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves the discovered-component list instead of returning an empty compatibility shell', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const result = await callTool('list_material_components', {});
 

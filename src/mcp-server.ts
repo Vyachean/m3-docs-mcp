@@ -31,9 +31,9 @@ import {
   SearchStructuredDocsOutputSchema,
 } from './mcp-tools/output-schemas.js';
 import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
-import { parseBoundedPositiveIntegerOption, parsePositiveIntegerOption, parsePositiveNumberOption } from './options.js';
+import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
-import type { CacheDiagnostics, CacheStatus, CrawlProgress, SearchResult } from './types.js';
+import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
   'Use graph-oriented tools as the primary Material 3 documentation interface.',
@@ -51,42 +51,20 @@ function jsonResult<T extends object>(value: T, compact = false) {
   };
 }
 
-type StartupRefreshState = {
-  startedAt: string | null;
-  completedAt: string | null;
-  running: boolean;
-  error: string | null;
-  elapsedMs: number | null;
-  maxPages: number | null;
-  concurrency: number;
-  progress: CrawlProgress | null;
-};
-
 type CacheAvailability = {
   status: CacheStatus;
   unavailable: ReturnType<typeof jsonResult> | null;
 };
 
-export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; autoUpdate?: boolean; startupMaxPages?: number; startupConcurrency?: number; debugTools?: boolean } = {}): Promise<void> {
+export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; debugTools?: boolean } = {}): Promise<void> {
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
   const maxAgeHours = parsePositiveNumberOption('M3_DOCS_MAX_AGE_HOURS', options.maxAgeHours ?? process.env.M3_DOCS_MAX_AGE_HOURS, DEFAULT_CACHE_MAX_AGE_HOURS);
-  const autoUpdate = options.autoUpdate ?? process.env.M3_DOCS_AUTO_UPDATE !== 'false';
-  const startupMaxPagesInput = options.startupMaxPages ?? process.env.M3_DOCS_STARTUP_MAX_PAGES;
-  const startupMaxPages = startupMaxPagesInput === undefined ? undefined : parsePositiveIntegerOption('M3_DOCS_STARTUP_MAX_PAGES', startupMaxPagesInput);
-  const startupConcurrency = parseBoundedPositiveIntegerOption('M3_DOCS_STARTUP_CONCURRENCY', options.startupConcurrency ?? process.env.M3_DOCS_STARTUP_CONCURRENCY, 6, MAX_CRAWL_CONCURRENCY);
   const debugTools = options.debugTools ?? process.env.M3_DOCS_DEBUG_TOOLS === 'true';
   const store = new MaterialDocsStore(cacheDir);
-  const startupRefresh = createStartupRefreshController(store, startupMaxPages, startupConcurrency);
   const server = new McpServer(
     { name: 'm3-docs-mcp', version: '0.1.0' },
     { instructions: MCP_SERVER_INSTRUCTIONS }
   );
-
-  if (autoUpdate) {
-    startupRefresh.refreshIfNeeded(maxAgeHours).catch((error: unknown) => {
-      console.error('Failed to check Material 3 docs cache freshness:', error instanceof Error ? error.message : String(error));
-    });
-  }
 
   server.registerTool('get_component_overview', {
     description: 'Summarize a component, its routes, tabs, tokens, resources, and recommended follow-ups.',
@@ -192,11 +170,11 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   });
 
   server.registerTool('material_docs_cache_status', {
-    description: 'Return documentation cache and background refresh status.',
+    description: 'Return documentation cache status.',
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
-    return jsonResult({ status: await store.getStatus(maxAgeHours), refresh: startupRefresh.state(), autoUpdate });
+    return jsonResult({ status: await store.getStatus(maxAgeHours) });
   });
 
   server.registerTool('search_material_docs', {
@@ -207,9 +185,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ query, limit }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'results', []);
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'results', []);
     if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
+    return jsonResult({ ...healthyCacheStatus(status), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
   });
 
   server.registerTool('get_material_page', {
@@ -219,9 +197,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ pathOrUrl }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'page', null);
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'page', null);
     if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), page: toPagePayload(await store.getPage(pathOrUrl)) });
+    return jsonResult({ ...healthyCacheStatus(status), page: toPagePayload(await store.getPage(pathOrUrl)) });
   });
 
   server.registerTool('get_component_docs', {
@@ -234,10 +212,10 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ componentName, includeMarkdown, maxPages, maxMarkdownChars }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'pages', []);
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'pages', []);
     if (unavailable) return unavailable;
     return jsonResult({
-      ...healthyCacheStatus(status, startupRefresh.state()),
+      ...healthyCacheStatus(status),
       component: componentName,
       pages: (await store.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
     });
@@ -248,9 +226,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'components', []);
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'components', []);
     if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), components: await store.listComponents() });
+    return jsonResult({ ...healthyCacheStatus(status), components: await store.listComponents() });
   });
 
   server.registerTool('refresh_material_docs', {
@@ -288,7 +266,6 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     }, async ({ summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics }) => {
       return jsonResult({
         cache: await store.getStatus(maxAgeHours),
-        refresh: startupRefresh.state(),
         diagnostics: filterDiagnostics(await store.getDiagnostics(), { summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics })
       });
     });
@@ -357,9 +334,9 @@ function toSearchResultPayload(result: SearchResult) {
   };
 }
 
-function healthyCacheStatus(status: CacheStatus, refresh: StartupRefreshState): Record<string, unknown> {
+function healthyCacheStatus(status: CacheStatus): Record<string, unknown> {
   return !status.isFresh || !status.hasCache || status.coverageHealth === 'partial' || status.coverageHealth === 'failed' || status.coverageHealth === 'broken' || status.coverageHealth === 'unverified'
-    ? { cache: status, refresh }
+    ? { cache: status }
     : {};
 }
 
@@ -522,82 +499,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function createStartupRefreshController(store: MaterialDocsStore, maxPages: number | undefined, concurrency: number) {
-  let refreshPromise: Promise<void> | null = null;
-  const state: Omit<StartupRefreshState, 'elapsedMs'> = {
-    startedAt: null,
-    completedAt: null,
-    running: false,
-    error: null,
-    maxPages: maxPages ?? null,
-    concurrency,
-    progress: null
-  };
-
-  async function refreshIfNeeded(maxAgeHours: number): Promise<void> {
-    const status = await store.getStatus(maxAgeHours);
-    if (status.hasCache && status.isFresh) return;
-    start();
-  }
-
-  function start(): Promise<void> {
-    if (refreshPromise) return refreshPromise;
-    state.startedAt = new Date().toISOString();
-    state.completedAt = null;
-    state.running = true;
-    state.error = null;
-    state.progress = null;
-    refreshPromise = store.refresh({
-      maxPages,
-      maxPagesExplicit: maxPages !== undefined,
-      concurrency,
-      promotePartial: false,
-      onProgress: (progress) => {
-        state.progress = progress;
-        state.startedAt = progress.startedAt;
-        state.completedAt = progress.completedAt;
-        state.running = progress.running;
-        state.error = progress.error;
-      }
-    })
-      .then(() => {
-        state.completedAt = new Date().toISOString();
-      })
-      .catch((error: unknown) => {
-        state.error = error instanceof Error ? error.message : String(error);
-        console.error('Failed to refresh Material 3 docs cache:', state.error);
-      })
-      .finally(() => {
-        state.running = false;
-        refreshPromise = null;
-      });
-    return refreshPromise;
-  }
-
-  function snapshot(): StartupRefreshState {
-    const elapsedMs = state.progress
-      ? Date.parse(state.progress.updatedAt) - Date.parse(state.progress.startedAt)
-      : state.startedAt && state.running ? Date.now() - Date.parse(state.startedAt) : null;
-    return { ...state, elapsedMs };
-  }
-
-  return {
-    refreshIfNeeded,
-    state: snapshot
-  };
-}
-
-async function cacheAvailability(store: MaterialDocsStore, refresh: StartupRefreshState, maxAgeHours: number, key: string, fallback: unknown): Promise<CacheAvailability> {
+async function cacheAvailability(store: MaterialDocsStore, maxAgeHours: number, key: string, fallback: unknown): Promise<CacheAvailability> {
   const status = await store.getStatus(maxAgeHours);
   if (status.hasCache) return { status, unavailable: null };
   return {
     status,
     unavailable: jsonResult({
       status,
-      refresh,
-      message: refresh.running
-        ? 'Material 3 docs cache is being built. Retry this tool after the background refresh completes.'
-        : 'Material 3 docs cache is not available. Run refresh_material_docs or m3-docs-mcp update.',
+      message: 'Material 3 docs cache is not available. Run refresh_material_docs or m3-docs-mcp update.',
       [key]: fallback
     })
   };
