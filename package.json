@@ -13,7 +13,6 @@
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -26,8 +25,8 @@
     "verify:docs-values": "vitest run tests/docs-values.test.ts",
     "inspect:site-data": "node --import tsx scripts/inspect-site-data.mjs",
     "verify:update-smoke": "npm run verify:cache:smoke",
-    "verify:cache:smoke": "npm run build && node --import tsx scripts/verify-full-cache-refresh.mjs --smoke",
-    "verify:cache:full": "npm run build && node --import tsx scripts/verify-full-cache-refresh.mjs",
+    "verify:cache:smoke": "node --import tsx scripts/verify-full-cache-refresh.mjs --smoke",
+    "verify:cache:full": "node --import tsx scripts/verify-full-cache-refresh.mjs",
     "start": "node bin/m3-docs-mcp.js serve",
     "crawl": "node bin/m3-docs-mcp.js update"
   },

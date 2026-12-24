@@ -51,21 +51,6 @@ npx -y github:Vyachean/m3-docs-mcp install-browser
 npx -y github:Vyachean/m3-docs-mcp install-browser --with-deps
 ```
 
-## Claude Desktop setup
-
-Use the same prebuilt release ref in Claude Desktop's MCP configuration:
-
-```json
-{
-  "mcpServers": {
-    "material3": {
-      "command": "npx",
-      "args": ["-y", "github:Vyachean/m3-docs-mcp", "serve"]
-    }
-  }
-}
-```
-
 ## Codex setup
 
 Codex uses TOML MCP configuration. It also applies a short startup timeout unless configured otherwise, so give this server enough time for `npx` GitHub cold starts and tool listing.
