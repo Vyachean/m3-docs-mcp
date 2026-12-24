@@ -12,7 +12,7 @@ The package does **not** vendor a full copy of Material documentation. It fetche
 
 ## Requirements
 
-- Node.js 20 or newer.
+- Node.js 20 or newer to run the server. Development and CI use Node.js 22.18 or newer because the current Vitest/Vite and Stryker toolchain requires it.
 - Playwright Chromium only for `verify:cache:full` / browser-oracle verification or when `--allow-browser-fallback` is explicitly enabled.
 - On Linux, those browser-backed paths may also need Playwright host system packages.
 
