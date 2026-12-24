@@ -73,7 +73,7 @@ vi.mock('../src/store.js', () => ({
     }
   }
 }));
-vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir), onDemandCacheDirs: vi.fn(async () => []), siteRoutes: vi.fn(async () => []) }));
 
 vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: mocks.loadGraphToolContext }));
 vi.mock('../src/mcp-tools/get-component-overview.js', () => ({ getComponentOverview: mocks.getComponentOverview }));

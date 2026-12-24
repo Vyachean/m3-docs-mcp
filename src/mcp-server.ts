@@ -33,7 +33,7 @@ import {
 import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
 import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
-import { resolveRouteCacheDir, resolveComponentCacheDir } from './on-demand-cache.js';
+import { resolveRouteCacheDir, resolveComponentCacheDir, onDemandCacheDirs, siteRoutes } from './on-demand-cache.js';
 import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
@@ -95,7 +95,18 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: SearchStructuredDocsOutputSchema
   }, async ({ query, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'resource', 'token', 'section']);
-    return jsonResult(searchStructuredDocs(context, query, limit));
+    const result = searchStructuredDocs(context, query, limit);
+    if (result.available !== false) return jsonResult(result);
+    try {
+      const dirs = await onDemandCacheDirs(cacheDir);
+      const partial = (await Promise.all(dirs.map((dir) => loadGraphToolContext(dir, ['route', 'page', 'resource', 'token', 'section']))))
+        .map((entry) => searchStructuredDocs(entry, query, limit).results).flat();
+      const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => words.every((word) => route.toLowerCase().includes(word)))
+        .map((route) => ({ kind: 'route' as const, route, title: route, excerpt: route }));
+      const results = [...new Map([...partial, ...catalog].map((match) => [`${match.kind}:${match.route}:${match.title}:${match.excerpt}`, match])).values()].slice(0, limit);
+      return jsonResult({ available: true, partial: true, message: 'Results include cached pages and route titles; full-text coverage is partial.', query, results });
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('list_routes', {
@@ -109,7 +120,21 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: ListRoutesOutputSchema
   }, async ({ section, coverageStatus, search, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'index']);
-    return jsonResult(listRoutes(context, { section, coverageStatus, search, limit }));
+    const result = listRoutes(context, { section, coverageStatus, search, limit });
+    if (result.available !== false) return jsonResult(result);
+    try {
+      const dirs = await onDemandCacheDirs(cacheDir);
+      const partialResults = (await Promise.all(dirs.map((dir) => loadGraphToolContext(dir, ['route', 'page', 'index'])))).map((entry) => listRoutes(entry, { section, coverageStatus, search, limit })).filter((entry) => entry.available);
+      const routes = partialResults.flatMap((entry) => entry.routes);
+      const catalog = await siteRoutes(cacheDir, maxAgeHours);
+      const query = search?.toLowerCase();
+      for (const route of catalog) if ((!query || `${route}`.toLowerCase().includes(query)) && (!section || route.toLowerCase().includes(section.toLowerCase()))) {
+        routes.push({ route, title: route, section: route.split('/')[1] ?? null, canonicalRoute: route, coverageStatus: 'unresolved', hasStructuredPage: false, hasMarkdown: false });
+      }
+      const unique = [...new Map(routes.map((entry) => [entry.route, entry])).values()];
+      const limited = unique.slice(0, limit);
+      return jsonResult({ available: true, partial: true, message: 'Route catalog and cached pages are available; coverage is partial.', totalMatched: unique.length, returned: limited.length, truncated: unique.length > limited.length, routes: limited });
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_route', {
@@ -209,7 +234,18 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ query, limit }) => {
     const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'results', []);
-    if (unavailable) return unavailable;
+    if (unavailable) {
+      try {
+        const dirs = await onDemandCacheDirs(cacheDir);
+        const results = (await Promise.all(dirs.map((dir) => new MaterialDocsStore(dir).searchDocs(query, limit)))).flat();
+        const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => words.every((word) => route.toLowerCase().includes(word)))
+          .map((route) => ({ title: route, path: route.replace(/^\//, ''), route, sourceUrl: `https://m3.material.io${route}`, section: route.split('/')[1] ?? '', headings: [], excerpt: route, score: 0 }));
+        if (!dirs.length && !catalog.length) return unavailable;
+        const unique = [...new Map([...results.map(toSearchResultPayload), ...catalog].map((entry) => [`${entry.path}`, entry])).values()].slice(0, limit);
+        return jsonResult({ available: true, partial: true, message: 'Results include cached pages and route titles; full-text coverage is partial.', results: unique });
+      } catch (error) { return unavailableResult(error); }
+    }
     return jsonResult({ ...healthyCacheStatus(status), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
   });
 
@@ -257,7 +293,19 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
     const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'components', []);
-    if (unavailable) return unavailable;
+    if (unavailable) {
+      try {
+        const dirs = await onDemandCacheDirs(cacheDir);
+        const components = (await Promise.all(dirs.map((dir) => new MaterialDocsStore(dir).listComponents()))).flat();
+        const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => route.startsWith('/components/')).map((route) => {
+          const component = route.split('/')[2] ?? '';
+          return { component, section: 'components', path: `${route.replace(/^\//, '')}/` };
+        }).filter((entry) => entry.component);
+        const unique = [...new Map([...components, ...catalog].map((entry) => [entry.component, entry])).values()];
+        if (!unique.length) return unavailable;
+        return jsonResult({ available: true, partial: true, message: 'Component catalog and cached pages are available; full-text coverage is partial.', components: unique });
+      } catch (error) { return unavailableResult(error); }
+    }
     return jsonResult({ ...healthyCacheStatus(status), components: await store.listComponents() });
   });
 

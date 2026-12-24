@@ -1,10 +1,11 @@
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({ pages: new Map<string, string[]>(), fresh: true, crawl: vi.fn() }));
-vi.mock('../src/crawler.js', () => ({ crawlMaterialDocs: state.crawl, discoverSitemapDocPaths: vi.fn(async () => []) }));
+vi.mock('../src/crawler.js', () => ({ crawlMaterialDocs: state.crawl, discoverSitemapDocPaths: vi.fn(async () => ['/components/buttons']) }));
+vi.mock('../src/json-extraction/fetch-site-meta.js', () => ({ fetchSiteMeta: vi.fn(async () => ({ routes: [] })) }));
 vi.mock('../src/cache.js', () => ({ cacheStatus: vi.fn(async () => ({ isFresh: state.fresh })) }));
 vi.mock('../src/graph/graph-store.js', () => ({
   readRouteGraph: vi.fn(async () => null),
@@ -13,16 +14,16 @@ vi.mock('../src/graph/graph-store.js', () => ({
     return pages ? { pages: pages.map((route) => ({ route, provenance: { sourceRoute: null } })) } : null;
   }),
 }));
-import { resolveRouteCacheDir } from '../src/on-demand-cache.js';
+import { onDemandCacheDirs, resolveRouteCacheDir, siteRoutes } from '../src/on-demand-cache.js';
 
 describe('on-demand route cache', () => {
   let dir: string;
   beforeEach(async () => {
     state.pages.clear(); state.fresh = true; state.crawl.mockReset();
     dir = await mkdtemp(join(tmpdir(), 'm3-demand-test-'));
-    await writeFile(join(dir, 'site-routes.json'), JSON.stringify(['/components/buttons', '/foundations/layout/understanding-layout']));
+    await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: new Date().toISOString(), routes: ['/components', '/components/buttons', '/foundations/layout/understanding-layout'] }));
     state.crawl.mockImplementation(async ({ cacheDir, routes }: { cacheDir: string; routes: string[] }) => {
-      state.pages.set(cacheDir, [`${routes[0]}/guidelines`]);
+      state.pages.set(cacheDir, [routes[0].includes('foundations') ? `${routes[0]}/overview` : `${routes[0]}/guidelines`]);
     });
   });
   it('fetches one source on a miss and reuses it', async () => {
@@ -61,5 +62,23 @@ describe('on-demand route cache', () => {
   it('rejects unknown routes before crawling', async () => {
     await expect(resolveRouteCacheDir(dir, '/missing')).rejects.toThrow('Unknown Material 3 route');
     expect(state.crawl).not.toHaveBeenCalled();
+  });
+  it('reports the requested unknown path when a known prefix fetch has no matching page', async () => {
+    await expect(resolveRouteCacheDir(dir, '/components/nosuch/specs')).rejects.toThrow('Unknown Material 3 route: /components/nosuch/specs');
+  });
+  it('returns all ordinary on-demand cache directories', async () => {
+    await mkdir(join(dir, 'on-demand', 'components', 'buttons'), { recursive: true });
+    await mkdir(join(dir, 'on-demand', 'styles', 'color'), { recursive: true });
+    await mkdir(join(dir, 'on-demand', 'components', 'buttons', 'graph'), { recursive: true });
+    await mkdir(join(dir, 'on-demand', 'styles', 'color', 'graph'), { recursive: true });
+    await writeFile(join(dir, 'on-demand', 'components', 'buttons', 'graph', 'pages.json'), '{}');
+    await writeFile(join(dir, 'on-demand', 'styles', 'color', 'graph', 'pages.json'), '{}');
+    expect(await onDemandCacheDirs(dir)).toEqual(expect.arrayContaining([join(dir, 'on-demand', 'components', 'buttons'), join(dir, 'on-demand', 'styles', 'color')]));
+  });
+  it('serves a stale catalog and starts only one background refresh', async () => {
+    await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: '2000-01-01T00:00:00.000Z', routes: ['/components/buttons'] }));
+    expect(await siteRoutes(dir, 1)).toEqual(['/components/buttons']);
+    expect(await siteRoutes(dir, 1)).toEqual(['/components/buttons']);
+    await vi.waitFor(async () => expect(JSON.parse(await readFile(join(dir, 'site-routes.json'), 'utf8')).capturedAt).not.toBe('2000-01-01T00:00:00.000Z'));
   });
 });

@@ -18,6 +18,7 @@ export const CompatibilityObjectOutputSchema = z.object({}).passthrough();
 export const ListRoutesOutputSchema = z.object({
   available: z.boolean(),
   message: MessageSchema,
+  partial: z.boolean().optional(),
   totalMatched: z.number().int().nonnegative(),
   returned: z.number().int().nonnegative(),
   truncated: z.boolean(),
@@ -176,6 +177,7 @@ export const ExplainObjectOutputSchema = z.object({}).passthrough();
 export const SearchStructuredDocsOutputSchema = z.object({
   available: z.boolean(),
   message: MessageSchema,
+  partial: z.boolean().optional(),
   query: z.string(),
   results: z.array(z.object({
     kind: z.union([
