@@ -15,7 +15,7 @@ When making Material 3 UI, UX, component, token, or design-guideline decisions i
 5. Use `search_material_docs`, `get_material_page`, `get_component_docs`, and `list_material_components` as compatibility/full-text tools, not as the default path for structured component/spec/token work.
 6. Use `material_docs_cache_status` when cache readiness/freshness itself matters. Normal read tools already report when the graph/cache is unavailable, so a status call is not required before every documentation lookup.
 7. Troubleshooting/provenance tools (`get_route_artifacts`, `get_raw_artifact`, `explain_route_coverage`, `explain_resource_resolution`, and `material_docs_cache_diagnostics`) are absent by default. Enable them with `M3_DOCS_DEBUG_TOOLS=true` or `serve --debug-tools` only for extraction/coverage investigation.
-8. If the requested cache/graph data is unavailable, report that state or refresh it instead of guessing Material guidance.
+8. If requested page or component data is not cached yet, read tools may fetch just the requested route/resources live through the crawler's shared extraction path, with a bounded timeout, and return the result while retaining it for later calls. Never promote an on-demand partial result over a verified cache. Serve stale cache immediately and refresh in the background. Route/title discovery and route lists may use the live site route list while full-text search is still building; report that search limitation clearly. If live data is unavailable or the route is unknown, return a clear status object instead of guessing Material guidance.
 
 The official source is always `https://m3.material.io/`. Google implementation repositories are useful references, but they are not authoritative design-guideline sources for this project.
 
@@ -80,7 +80,7 @@ Codex and similar stdio MCP clients can time out if package installation perform
 - Do not add lifecycle scripts that download Playwright browsers during `npm install`.
 - Do not make `serve` block on a documentation crawl.
 - Keep long operations behind explicit tools or CLI commands, such as `refresh_material_docs`, `install-browser`, and `update`.
-- Keep read/search tools responsive. When cache data is unavailable, return a clear status object rather than starting a blocking crawl.
+- Keep the handshake immediate and read tools responsive. Missing requested content may be fetched on demand through shared crawler extraction code with a bounded timeout; do not wait for the full crawl. Search and route-list tools must return route/title discovery data promptly and identify when full-text search is still building.
 
 For Codex configuration, document `startup_timeout_sec` and `tool_timeout_sec` in README whenever the recommended MCP command changes.
 
