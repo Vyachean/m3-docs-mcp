@@ -621,7 +621,7 @@ async function discoverSitemapLinks(baseUrl: string): Promise<string[]> {
   return (await discoverSitemapDocPaths(baseUrl)).map((docPath) => new URL(docPath, baseUrl).toString().replace(/\/$/, ''));
 }
 
-async function discoverSitemapDocPaths(
+export async function discoverSitemapDocPaths(
   baseUrl: string,
   diagnostics: FetchDiagnostic[] = [],
   onFetched?: (sitemapUrl: string, body: string, response: Response) => void

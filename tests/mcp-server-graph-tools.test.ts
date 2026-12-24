@@ -73,7 +73,7 @@ vi.mock('../src/store.js', () => ({
     }
   }
 }));
-vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
 
 vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: mocks.loadGraphToolContext }));
 vi.mock('../src/mcp-tools/get-component-overview.js', () => ({ getComponentOverview: mocks.getComponentOverview }));
@@ -202,10 +202,10 @@ describe('serveMcp graph-oriented tool boundary', () => {
     await expect(callTool('search_structured_docs', { query: ' button tokens ', limit: 9 })).resolves.toEqual({ tool: 'search_structured_docs' });
     expect(mocks.searchStructuredDocs).toHaveBeenCalledWith(mocks.context, 'button tokens', 9);
 
-    expect(mocks.loadGraphToolContext).toHaveBeenCalledTimes(16);
+    expect(mocks.loadGraphToolContext).toHaveBeenCalledTimes(12);
     expect(mocks.loadGraphToolContext.mock.calls.map((call) => call[1])).toEqual([
-      ['route'], ['route', 'page', 'token', 'resource'], ['route', 'page', 'index'], ['route'], ['page', 'artifacts'],
-      ['route'], ['token'], ['route'], ['resource'], ['route', 'provenance', 'artifacts'], ['artifacts'],
+      ['route', 'page', 'token', 'resource'], ['route', 'page', 'index'], ['route'], ['page', 'artifacts'],
+      ['token'], ['route'], ['resource'], ['route', 'provenance', 'artifacts'], ['artifacts'],
       ['route', 'provenance'], ['resource', 'provenance'], ['route', 'page', 'resource', 'token', 'section']
     ]);
   });

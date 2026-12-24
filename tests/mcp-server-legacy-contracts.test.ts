@@ -89,7 +89,7 @@ vi.mock('../src/store.js', () => ({
   }
 }));
 vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: vi.fn(async () => ({ routeGraph: null })) }));
-vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
 
 const { serveMcp } = await import('../src/mcp-server.js');
 

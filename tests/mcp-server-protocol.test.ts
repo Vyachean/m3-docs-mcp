@@ -63,16 +63,7 @@ describe('MCP protocol surface', () => {
         arguments: { componentName: 'button' }
       });
 
-      expect(result.structuredContent).toMatchObject({
-        available: false,
-        component: 'button',
-        found: false,
-        canonicalName: null,
-        routes: [],
-        tabs: [],
-        tokenTables: [],
-        recommendedRoutes: []
-      });
+      expect(result.structuredContent).toMatchObject({ available: false, message: expect.any(String) });
 
       expect(Array.isArray(result.content)).toBe(true);
       if (!Array.isArray(result.content)) throw new Error('Expected MCP content array');

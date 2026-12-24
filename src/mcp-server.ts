@@ -33,8 +33,7 @@ import {
 import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
 import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
-import { resolveRouteCacheDir } from './on-demand-cache.js';
-import { componentRoutePrefixes } from './mcp-tools/component-routes.js';
+import { resolveRouteCacheDir, resolveComponentCacheDir } from './on-demand-cache.js';
 import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
@@ -44,6 +43,10 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Troubleshooting tools are available only with M3_DOCS_DEBUG_TOOLS=true or serve --debug-tools.',
   'Read tools report cache/graph availability explicitly; do not guess Material guidance when the requested data is unavailable.',
 ].join(' ');
+
+function unavailableResult(error: unknown) {
+  return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error) });
+}
 
 function jsonResult<T extends object>(value: T, compact = false) {
   const structuredContent: Record<string, unknown> = Object.fromEntries(Object.entries(value));
@@ -58,14 +61,6 @@ type CacheAvailability = {
   unavailable: ReturnType<typeof jsonResult> | null;
 };
 
-async function resolveComponentCache(cacheDir: string, componentName: string): Promise<string> {
-  const context = await loadGraphToolContext(cacheDir, ['route']);
-  const prefixes = componentRoutePrefixes(componentName).map((route) => `/${route}`);
-  const matched = context.routeGraph?.routes.map((entry) => entry.route)
-    .filter((route) => prefixes.includes(route))
-    .sort((a, b) => a.localeCompare(b))[0];
-  return resolveRouteCacheDir(cacheDir, matched ?? prefixes[0] ?? `/components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
-}
 
 export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; debugTools?: boolean } = {}): Promise<void> {
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
@@ -82,11 +77,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
-    outputSchema: GetComponentOverviewOutputSchema
+    outputSchema: GetComponentOverviewOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName }) => {
-    const routeCache = await resolveComponentCache(cacheDir, componentName);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
     const context = await loadGraphToolContext(routeCache, ['route', 'page', 'token', 'resource']);
     return jsonResult(getComponentOverview(context, componentName));
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('search_structured_docs', {
@@ -135,16 +132,16 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       view: z.union([z.literal('structured'), z.literal('markdown'), z.literal('raw-summary')]).default('structured'),
       maxMarkdownChars: z.number().int().min(200).max(100_000).default(20_000)
     },
-    outputSchema: GetPageOutputSchema
+    outputSchema: GetPageOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ route, path, pathOrUrl, view, maxMarkdownChars }) => {
     const pageRoute = route ?? path ?? pathOrUrl;
     if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
     try {
-      const routeCache = await resolveRouteCacheDir(cacheDir, pageRoute.replace(/^(?:https?:\/\/[^/]+)?\/?/, '').replace(/\?.*$/, ''));
+      const routeCache = await resolveRouteCacheDir(cacheDir, pageRoute.replace(/^(?:https?:\/\/[^/]+)?\/?/, '').replace(/\?.*$/, ''), 25_000, maxAgeHours);
       const context = await loadGraphToolContext(routeCache, ['page', 'artifacts']);
       return jsonResult(await getPage(context, new MaterialDocsStore(routeCache), { route: pageRoute, view, maxMarkdownChars }));
     } catch (error) {
-      return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), found: false, view, route: pageRoute });
+      return unavailableResult(error);
     }
   });
 
@@ -157,11 +154,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       tokenNameContains: z.string().trim().min(1).optional(),
       offset: z.number().int().nonnegative().optional()
     },
-    outputSchema: GetComponentTokensOutputSchema
+    outputSchema: GetComponentTokensOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
-    const routeCache = await resolveComponentCache(cacheDir, componentName);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
     const context = await loadGraphToolContext(routeCache, ['token']);
     return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_tabs', {
@@ -169,11 +168,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
-    outputSchema: GetComponentTabsOutputSchema
+    outputSchema: GetComponentTabsOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName }) => {
-    const routeCache = await resolveComponentCache(cacheDir, componentName);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
     const context = await loadGraphToolContext(routeCache, ['route']);
     return jsonResult(getComponentTabs(context, componentName));
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_resources', {
@@ -182,11 +183,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       componentName: z.string().trim().min(1),
       offset: z.number().int().nonnegative().optional()
     },
-    outputSchema: GetComponentResourcesOutputSchema
+    outputSchema: GetComponentResourcesOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName, offset }) => {
-    const routeCache = await resolveComponentCache(cacheDir, componentName);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
     const context = await loadGraphToolContext(routeCache, ['resource']);
     return jsonResult(getComponentResources(context, componentName, { offset }), true);
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('material_docs_cache_status', {
@@ -219,11 +222,11 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async ({ pathOrUrl }) => {
     try {
       const route = pathOrUrl.match(/^(?:https?:\/\/[^/]+)?\/?([^?#]+)/)?.[1] ?? pathOrUrl;
-      const routeCache = await resolveRouteCacheDir(cacheDir, route.replace(/\.md$/, ''));
-      const routeStore = new MaterialDocsStore(routeCache);
+      const routeCache = await resolveRouteCacheDir(cacheDir, route.replace(/\.md$/, ''), 25_000, maxAgeHours);
+      const routeStore = routeCache === cacheDir ? store : new MaterialDocsStore(routeCache);
       const status = await routeStore.getStatus(maxAgeHours);
       return jsonResult({ ...healthyCacheStatus(status), page: toPagePayload(await routeStore.getPage(pathOrUrl)) });
-    } catch (error) { return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), page: null }); }
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_docs', {
@@ -237,9 +240,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ componentName, includeMarkdown, maxPages, maxMarkdownChars }) => {
     let routeCache: string;
-    try { routeCache = await resolveComponentCache(cacheDir, componentName); }
-    catch (error) { return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), component: componentName, pages: [] }); }
-    const routeStore = new MaterialDocsStore(routeCache);
+    try { routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours); }
+    catch (error) { return unavailableResult(error); }
+    const routeStore = routeCache === cacheDir ? store : new MaterialDocsStore(routeCache);
     const status = await routeStore.getStatus(maxAgeHours);
     return jsonResult({
       ...healthyCacheStatus(status),
