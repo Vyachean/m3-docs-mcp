@@ -4,17 +4,16 @@
   "description": "MCP server that serves locally cached Material 3 documentation from m3.material.io",
   "type": "module",
   "bin": {
-    "m3-docs-mcp": "dist/index.js"
+    "m3-docs-mcp": "bin/m3-docs-mcp.js"
   },
   "files": [
-    "dist",
+    "bin",
+    "src",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json",
     "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
-    "prepare": "npm run build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:mutation": "stryker run",
@@ -24,12 +23,12 @@
     "test:mutation:json-extraction": "stryker run stryker-json-extraction.config.json",
     "test:mutation:full": "stryker run",
     "verify:docs-values": "vitest run tests/docs-values.test.ts",
-    "inspect:site-data": "npm run build && node scripts/inspect-site-data.mjs",
+    "inspect:site-data": "node --import tsx scripts/inspect-site-data.mjs",
     "verify:update-smoke": "npm run verify:cache:smoke",
-    "verify:cache:smoke": "npm run build && node scripts/verify-full-cache-refresh.mjs --smoke",
-    "verify:cache:full": "npm run build && node scripts/verify-full-cache-refresh.mjs",
-    "start": "node dist/index.js serve",
-    "crawl": "node dist/index.js update"
+    "verify:cache:smoke": "node --import tsx scripts/verify-full-cache-refresh.mjs --smoke",
+    "verify:cache:full": "node --import tsx scripts/verify-full-cache-refresh.mjs",
+    "start": "node bin/m3-docs-mcp.js serve",
+    "crawl": "node bin/m3-docs-mcp.js update"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",
@@ -37,6 +36,7 @@
     "es-toolkit": "^1.47.1",
     "minisearch": "^7.1.2",
     "playwright": "^1.53.0",
+    "tsx": "^4.23.16",
     "turndown": "^7.2.0",
     "zod": "^4.6.7"
   },

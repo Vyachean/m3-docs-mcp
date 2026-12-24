@@ -2,7 +2,7 @@
 
 MCP server that provides agents with locally cached documentation from the official Material 3 site: <https://m3.material.io/>.
 
-This repository is intended to be used directly from GitHub through `npx`. The package is not planned to be published to npm, so examples intentionally use `github:Vyachean/m3-docs-mcp`. Do not use `npx -y m3-docs-mcp ...` unless you have made a local or global install yourself.
+This repository is intended to be used directly from GitHub through `npx`. The GitHub package runs its TypeScript sources directly through `tsx`, so installation does not compile the project or install development dependencies. The package is not planned to be published to npm. Do not use `npx -y m3-docs-mcp ...` unless you have made a local or global install yourself.
 
 The package does **not** vendor a full copy of Material documentation. It fetches the official Material 3 JSON/DSDB content and stores a cache on the user's machine. The normal `update` path is deterministic and does not require a browser; Playwright is reserved for the strict browser-oracle verification path and an explicitly enabled fallback/recovery mode. This keeps the Git package lightweight and avoids publishing a public copy of Google's documentation text and images.
 
@@ -70,7 +70,7 @@ For a first-time setup, prewarm the cache outside Codex:
 npx -y github:Vyachean/m3-docs-mcp update
 ```
 
-The GitHub package reference is slower on cold start because npm may fetch the repository and build the TypeScript package from source before the MCP server starts. Keep the configured timeouts unless the package is installed locally.
+The GitHub package runs its TypeScript sources directly through the small `bin/m3-docs-mcp.js` entry. It installs only runtime dependencies and does not run a build step.
 
 ## Optional CLI usage
 
@@ -103,7 +103,7 @@ smaller by those five definitions. The issue baseline was about 25 KB for 19 too
 the current default `tools/list` JSON response is 19,708 bytes (14 definitions, measured with the
 MCP SDK). Debug mode restores the five definitions.
 
-`update` prints a start message after the CLI process has started. With `npx github:...`, npm may still spend time fetching and building the package before that message can appear.
+`update` prints a start message after the CLI process has started. With `npx github:...`, npm still spends time fetching the package and installing runtime dependencies before that message can appear.
 
 For a quick crawler smoke test, use a temporary cache directory and lower `--min-pages` together with `--max-pages`. This validates startup and crawling without trying to replace a larger existing cache:
 
@@ -125,7 +125,7 @@ For crawler, extraction, route-coverage, token-table, or cache-tooling work, use
 npm run verify:cache:full
 ```
 
-`verify:cache:full` builds the project, runs the built CLI against the live Material 3 site with an isolated temporary cache directory, uses production refresh settings (`--concurrency 6 --min-pages 150`, with no `--force`, no `--max-pages`, no `--include-blog`, and no browser fallback), then performs the strict live Playwright browser oracle and the remaining validation stages. Chromium is therefore required for this verification command even though it is not required for the normal `update` path. The gate checks verified coverage, zero failed/unresolved/partial route coverage, required component pages, rendered token-table quality, and manifest counts that match their persisted artifact/graph/index owners.
+`verify:cache:full` builds the project, runs the CLI against the live Material 3 site with an isolated temporary cache directory, uses production refresh settings (`--concurrency 6 --min-pages 150`, with no `--force`, no `--max-pages`, no `--include-blog`, and no browser fallback), then performs the strict live Playwright browser oracle and the remaining validation stages. Chromium is therefore required for this verification command even though it is not required for the normal `update` path. The gate checks verified coverage, zero failed/unresolved/partial route coverage, required component pages, rendered token-table quality, and manifest counts that match their persisted artifact/graph/index owners.
 
 On failure, it preserves the temp cache directory and prints:
 
@@ -313,7 +313,7 @@ same reason.
 ## The `verify:cache:full` / `verify:cache:smoke` pipeline
 
 `npm run verify:cache:full` (and the lighter `npm run verify:cache:smoke`) build the project, run
-the built CLI's `update` command into an isolated temporary cache directory with `--promote-partial`
+the CLI's `update` command into an isolated temporary cache directory with `--promote-partial`
 (so the verify run's first-ever crawl actually promotes instead of being skipped by the
 first-cache partial-promotion safeguard), then run a strict superset of 8 ordered validation stages
 (`src/validation/run-full-verification.ts`) against the resulting cache:

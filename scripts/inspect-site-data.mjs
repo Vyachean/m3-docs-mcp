@@ -5,13 +5,13 @@
 //
 // Usage: npm run inspect:site-data [-- --base-url https://m3.material.io]
 
-import { fetchSiteMeta } from '../dist/json-extraction/fetch-site-meta.js';
+import { fetchSiteMeta } from '../src/json-extraction/fetch-site-meta.ts';
 import {
   fetchAngularBundleText,
   extractCarbonVersion,
   extractBundleRouteTable,
   resolvePageReference,
-} from '../dist/json-extraction/page-reference-resolver.js';
+} from '../src/json-extraction/page-reference-resolver.ts';
 
 const baseUrlArgIndex = process.argv.indexOf('--base-url');
 const baseUrl = baseUrlArgIndex >= 0 ? process.argv[baseUrlArgIndex + 1] : 'https://m3.material.io';

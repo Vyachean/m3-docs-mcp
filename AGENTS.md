@@ -67,7 +67,7 @@ means "validation hasn't run," never a stand-in for `verified`.
 See README.md for full structure, field-level detail, and the 8-stage `verify:cache:full` pipeline.
 
 **When changing crawler, cache store, route planning, route coverage, JSON extraction, renderer, token
-tables, browser oracle, or MCP tools, you must run `npm run check`, `npm test`, `npm run build`, and
+tables, browser oracle, or MCP tools, you must run `npm run check`, `npm test`, and
 `npm run verify:cache:full` — and you must not finish this kind of architecture work with only smoke
 verification (`verify:cache:smoke`).** Smoke mode skips the fixed-required-route checks and uses a small
 page budget; it is a fast sanity check during iteration, not a substitute for the full gate before
@@ -171,7 +171,6 @@ Required commands:
 ```bash
 npm run check
 npm test
-npm run build
 npm run verify:cache:full
 ```
 
