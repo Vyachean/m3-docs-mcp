@@ -2,7 +2,7 @@
 
 MCP server that provides agents with locally cached documentation from the official Material 3 site: <https://m3.material.io/>.
 
-This repository is intended to be used directly from GitHub through `npx`. The recommended `#release` ref contains a prebuilt runtime package, so it installs quickly without compiling TypeScript or installing development dependencies. The package is not planned to be published to npm. Do not use `npx -y m3-docs-mcp ...` unless you have made a local or global install yourself.
+This repository is intended to be used directly from GitHub through `npx`. The GitHub package runs its TypeScript sources directly through `tsx`, so installation does not compile the project or install development dependencies. The package is not planned to be published to npm. Do not use `npx -y m3-docs-mcp ...` unless you have made a local or global install yourself.
 
 The package does **not** vendor a full copy of Material documentation. It fetches the official Material 3 JSON/DSDB content and stores a cache on the user's machine. The normal `update` path is deterministic and does not require a browser; Playwright is reserved for the strict browser-oracle verification path and an explicitly enabled fallback/recovery mode. This keeps the Git package lightweight and avoids publishing a public copy of Google's documentation text and images.
 
@@ -25,7 +25,7 @@ Add the server to your MCP client config. No global install is required.
   "mcpServers": {
     "material3": {
       "command": "npx",
-      "args": ["-y", "github:Vyachean/m3-docs-mcp#release", "serve"]
+      "args": ["-y", "github:Vyachean/m3-docs-mcp", "serve"]
     }
   }
 }
@@ -36,7 +36,7 @@ The MCP server starts without downloading a browser during package installation,
 Build or refresh the documentation cache directly:
 
 ```bash
-npx -y github:Vyachean/m3-docs-mcp#release update
+npx -y github:Vyachean/m3-docs-mcp update
 ```
 
 On startup, the server checks the local cache. If the cache is missing or stale, it starts the same deterministic JSON-based refresh in the background. Normal read/search tool calls do not wait for the crawl and therefore should not hit short MCP client tool timeouts. While the first cache is being built, read/search tools return cache status and ask the client to retry after the background refresh completes.
@@ -46,9 +46,9 @@ If the cache exists but is stale, tools continue answering from the existing cac
 Install Playwright Chromium only when you need strict browser-oracle/full verification or intentionally opt into browser fallback:
 
 ```bash
-npx -y github:Vyachean/m3-docs-mcp#release install-browser
+npx -y github:Vyachean/m3-docs-mcp install-browser
 # On supported Linux systems, install host dependencies too:
-npx -y github:Vyachean/m3-docs-mcp#release install-browser --with-deps
+npx -y github:Vyachean/m3-docs-mcp install-browser --with-deps
 ```
 
 ## Claude Desktop setup
@@ -60,7 +60,7 @@ Use the same prebuilt release ref in Claude Desktop's MCP configuration:
   "mcpServers": {
     "material3": {
       "command": "npx",
-      "args": ["-y", "github:Vyachean/m3-docs-mcp#release", "serve"]
+      "args": ["-y", "github:Vyachean/m3-docs-mcp", "serve"]
     }
   }
 }
@@ -75,7 +75,7 @@ Add this to `~/.codex/config.toml` or the project-level `.codex/config.toml`:
 ```toml
 [mcp_servers.material3]
 command = "npx"
-args = ["-y", "github:Vyachean/m3-docs-mcp#release", "serve"]
+args = ["-y", "github:Vyachean/m3-docs-mcp", "serve"]
 startup_timeout_sec = 120
 tool_timeout_sec = 300
 enabled = true
@@ -84,35 +84,35 @@ enabled = true
 For a first-time setup, prewarm the cache outside Codex:
 
 ```bash
-npx -y github:Vyachean/m3-docs-mcp#release update
+npx -y github:Vyachean/m3-docs-mcp update
 ```
 
-The `#release` branch contains the built runtime package, so npm skips TypeScript compilation and development dependencies. A prototype measured about 8 seconds on a cold start and 1.4 seconds warm. Cold start still includes fetching the GitHub package and installing runtime dependencies; retain the configured timeouts unless the package is installed locally.
+The GitHub package runs its TypeScript sources directly through the small `bin/m3-docs-mcp.js` entry. It installs only runtime dependencies and does not run a build step.
 
 ## Optional CLI usage
 
 ```bash
-npx -y github:Vyachean/m3-docs-mcp#release status
-npx -y github:Vyachean/m3-docs-mcp#release status --cache-dir /path/to/cache
-npx -y github:Vyachean/m3-docs-mcp#release install-browser
-npx -y github:Vyachean/m3-docs-mcp#release install-browser --with-deps
-npx -y github:Vyachean/m3-docs-mcp#release update
-npx -y github:Vyachean/m3-docs-mcp#release update --cache-dir /path/to/cache
-npx -y github:Vyachean/m3-docs-mcp#release update --max-pages 500
-npx -y github:Vyachean/m3-docs-mcp#release update --min-pages 25
-npx -y github:Vyachean/m3-docs-mcp#release update --concurrency 2
-npx -y github:Vyachean/m3-docs-mcp#release update --force
-npx -y github:Vyachean/m3-docs-mcp#release update --promote-partial
-npx -y github:Vyachean/m3-docs-mcp#release update --allow-browser-fallback
-npx -y github:Vyachean/m3-docs-mcp#release update --allow-browser-fallback --headed
-npx -y github:Vyachean/m3-docs-mcp#release update --include-blog
-npx -y github:Vyachean/m3-docs-mcp#release serve
-npx -y github:Vyachean/m3-docs-mcp#release serve --cache-dir /path/to/cache
-npx -y github:Vyachean/m3-docs-mcp#release serve --max-age-hours 12
-npx -y github:Vyachean/m3-docs-mcp#release serve --startup-max-pages 500
-npx -y github:Vyachean/m3-docs-mcp#release serve --startup-concurrency 2
-npx -y github:Vyachean/m3-docs-mcp#release serve --no-auto-update
-npx -y github:Vyachean/m3-docs-mcp#release serve --debug-tools
+npx -y github:Vyachean/m3-docs-mcp status
+npx -y github:Vyachean/m3-docs-mcp status --cache-dir /path/to/cache
+npx -y github:Vyachean/m3-docs-mcp install-browser
+npx -y github:Vyachean/m3-docs-mcp install-browser --with-deps
+npx -y github:Vyachean/m3-docs-mcp update
+npx -y github:Vyachean/m3-docs-mcp update --cache-dir /path/to/cache
+npx -y github:Vyachean/m3-docs-mcp update --max-pages 500
+npx -y github:Vyachean/m3-docs-mcp update --min-pages 25
+npx -y github:Vyachean/m3-docs-mcp update --concurrency 2
+npx -y github:Vyachean/m3-docs-mcp update --force
+npx -y github:Vyachean/m3-docs-mcp update --promote-partial
+npx -y github:Vyachean/m3-docs-mcp update --allow-browser-fallback
+npx -y github:Vyachean/m3-docs-mcp update --allow-browser-fallback --headed
+npx -y github:Vyachean/m3-docs-mcp update --include-blog
+npx -y github:Vyachean/m3-docs-mcp serve
+npx -y github:Vyachean/m3-docs-mcp serve --cache-dir /path/to/cache
+npx -y github:Vyachean/m3-docs-mcp serve --max-age-hours 12
+npx -y github:Vyachean/m3-docs-mcp serve --startup-max-pages 500
+npx -y github:Vyachean/m3-docs-mcp serve --startup-concurrency 2
+npx -y github:Vyachean/m3-docs-mcp serve --no-auto-update
+npx -y github:Vyachean/m3-docs-mcp serve --debug-tools
 ```
 
 The default server registers 14 tools. Five crawler troubleshooting/provenance tools
@@ -123,12 +123,12 @@ smaller by those five definitions. The issue baseline was about 25 KB for 19 too
 the current default `tools/list` JSON response is 19,708 bytes (14 definitions, measured with the
 MCP SDK). Debug mode restores the five definitions.
 
-`update` prints a start message after the CLI process has started. With `npx github:...#release`, npm still spends time fetching the package and installing runtime dependencies before that message can appear.
+`update` prints a start message after the CLI process has started. With `npx github:...`, npm still spends time fetching the package and installing runtime dependencies before that message can appear.
 
 For a quick crawler smoke test, use a temporary cache directory and lower `--min-pages` together with `--max-pages`. This validates startup and crawling without trying to replace a larger existing cache:
 
 ```bash
-M3_DOCS_CACHE_DIR="$(mktemp -d)" npx -y github:Vyachean/m3-docs-mcp#release update --max-pages 3 --min-pages 1
+M3_DOCS_CACHE_DIR="$(mktemp -d)" npx -y github:Vyachean/m3-docs-mcp update --max-pages 3 --min-pages 1
 ```
 
 For local development in this repository, the equivalent smoke helper is:
@@ -145,7 +145,7 @@ For crawler, extraction, route-coverage, token-table, or cache-tooling work, use
 npm run verify:cache:full
 ```
 
-`verify:cache:full` builds the project, runs the built CLI against the live Material 3 site with an isolated temporary cache directory, uses production refresh settings (`--concurrency 6 --min-pages 150`, with no `--force`, no `--max-pages`, no `--include-blog`, and no browser fallback), then performs the strict live Playwright browser oracle and the remaining validation stages. Chromium is therefore required for this verification command even though it is not required for the normal `update` path. The gate checks verified coverage, zero failed/unresolved/partial route coverage, required component pages, rendered token-table quality, and manifest counts that match their persisted artifact/graph/index owners.
+`verify:cache:full` builds the project, runs the CLI against the live Material 3 site with an isolated temporary cache directory, uses production refresh settings (`--concurrency 6 --min-pages 150`, with no `--force`, no `--max-pages`, no `--include-blog`, and no browser fallback), then performs the strict live Playwright browser oracle and the remaining validation stages. Chromium is therefore required for this verification command even though it is not required for the normal `update` path. The gate checks verified coverage, zero failed/unresolved/partial route coverage, required component pages, rendered token-table quality, and manifest counts that match their persisted artifact/graph/index owners.
 
 On failure, it preserves the temp cache directory and prints:
 
@@ -335,7 +335,7 @@ same reason.
 ## The `verify:cache:full` / `verify:cache:smoke` pipeline
 
 `npm run verify:cache:full` (and the lighter `npm run verify:cache:smoke`) build the project, run
-the built CLI's `update` command into an isolated temporary cache directory with `--promote-partial`
+the CLI's `update` command into an isolated temporary cache directory with `--promote-partial`
 (so the verify run's first-ever crawl actually promotes instead of being skipped by the
 first-cache partial-promotion safeguard), then run a strict superset of 8 ordered validation stages
 (`src/validation/run-full-verification.ts`) against the resulting cache:
@@ -415,7 +415,7 @@ Default cache locations:
 Override:
 
 ```bash
-M3_DOCS_CACHE_DIR=/path/to/cache npx -y github:Vyachean/m3-docs-mcp#release serve
+M3_DOCS_CACHE_DIR=/path/to/cache npx -y github:Vyachean/m3-docs-mcp serve
 ```
 
 Cache refresh is staged in a temporary directory and promoted only after the crawl result passes basic validation and safety checks against the previous cache. A failed, interrupted, or suspicious crawl should not replace the previous cache. A running MCP server re-reads cache metadata before serving tools and rebuilds its in-memory search index when the cache changes externally.

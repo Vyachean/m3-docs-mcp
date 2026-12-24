@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { runFullVerification } from '../dist/validation/run-full-verification.js';
+import { runFullVerification } from '../src/validation/run-full-verification.ts';
 
 /**
  * Runs the documented 1-8 ordered verification pipeline (src/validation/run-full-verification.ts)
@@ -87,7 +87,7 @@ function printStageResults(mode, results) {
 
 function runBuiltCli(tempCacheDir, mode) {
   const args = [
-    'dist/index.js',
+    'bin/m3-docs-mcp.js',
     'update',
     '--cache-dir',
     tempCacheDir,
