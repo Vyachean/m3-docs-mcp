@@ -88,6 +88,8 @@ vi.mock('../src/store.js', () => ({
     }
   }
 }));
+vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: vi.fn(async () => ({ routeGraph: null })) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
 
 const { serveMcp } = await import('../src/mcp-server.js');
 
@@ -135,7 +137,7 @@ describe('serveMcp legacy compatibility contracts', () => {
 
   it('preserves the public page payload and source URL mapping', async () => {
     await serveMcp({ cacheDir: '/cache' });
-    const store = mocks.stores[0] as { getPage: ReturnType<typeof vi.fn> };
+    const store = mocks.stores.at(-1) as { getPage: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_material_page', {
       pathOrUrl: ' components/buttons/specs.md '
@@ -160,7 +162,7 @@ describe('serveMcp legacy compatibility contracts', () => {
 
   it('preserves component response shape and forwards bounded rendering options', async () => {
     await serveMcp({ cacheDir: '/cache' });
-    const store = mocks.stores[0] as { getComponentDocs: ReturnType<typeof vi.fn> };
+    const store = mocks.stores.at(-1) as { getComponentDocs: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_component_docs', {
       componentName: ' Buttons ',

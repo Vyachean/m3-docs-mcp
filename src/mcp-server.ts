@@ -34,6 +34,7 @@ import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
 import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
 import { resolveRouteCacheDir } from './on-demand-cache.js';
+import { componentRoutePrefixes } from './mcp-tools/component-routes.js';
 import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
@@ -57,6 +58,15 @@ type CacheAvailability = {
   unavailable: ReturnType<typeof jsonResult> | null;
 };
 
+async function resolveComponentCache(cacheDir: string, componentName: string): Promise<string> {
+  const context = await loadGraphToolContext(cacheDir, ['route']);
+  const prefixes = componentRoutePrefixes(componentName).map((route) => `/${route}`);
+  const matched = context.routeGraph?.routes.map((entry) => entry.route)
+    .filter((route) => prefixes.includes(route))
+    .sort((a, b) => a.localeCompare(b))[0];
+  return resolveRouteCacheDir(cacheDir, matched ?? prefixes[0] ?? `/components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+}
+
 export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; debugTools?: boolean } = {}): Promise<void> {
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
   const maxAgeHours = parsePositiveNumberOption('M3_DOCS_MAX_AGE_HOURS', options.maxAgeHours ?? process.env.M3_DOCS_MAX_AGE_HOURS, DEFAULT_CACHE_MAX_AGE_HOURS);
@@ -74,7 +84,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentOverviewOutputSchema
   }, async ({ componentName }) => {
-    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const routeCache = await resolveComponentCache(cacheDir, componentName);
     const context = await loadGraphToolContext(routeCache, ['route', 'page', 'token', 'resource']);
     return jsonResult(getComponentOverview(context, componentName));
   });
@@ -130,8 +140,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     const pageRoute = route ?? path ?? pathOrUrl;
     if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
     try {
-      const sourceRoute = pageRoute.match(/^(?:https?:\/\/[^/]+)?\/?(components\/[^/]+)/)?.[1] ?? pageRoute.replace(/^\/+/, '').split('/').slice(0, 2).join('/');
-      const routeCache = await resolveRouteCacheDir(cacheDir, sourceRoute);
+      const routeCache = await resolveRouteCacheDir(cacheDir, pageRoute.replace(/^(?:https?:\/\/[^/]+)?\/?/, '').replace(/\?.*$/, ''));
       const context = await loadGraphToolContext(routeCache, ['page', 'artifacts']);
       return jsonResult(await getPage(context, new MaterialDocsStore(routeCache), { route: pageRoute, view, maxMarkdownChars }));
     } catch (error) {
@@ -150,7 +159,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTokensOutputSchema
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
-    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const routeCache = await resolveComponentCache(cacheDir, componentName);
     const context = await loadGraphToolContext(routeCache, ['token']);
     return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
   });
@@ -162,7 +171,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTabsOutputSchema
   }, async ({ componentName }) => {
-    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const routeCache = await resolveComponentCache(cacheDir, componentName);
     const context = await loadGraphToolContext(routeCache, ['route']);
     return jsonResult(getComponentTabs(context, componentName));
   });
@@ -175,7 +184,7 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentResourcesOutputSchema
   }, async ({ componentName, offset }) => {
-    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const routeCache = await resolveComponentCache(cacheDir, componentName);
     const context = await loadGraphToolContext(routeCache, ['resource']);
     return jsonResult(getComponentResources(context, componentName, { offset }), true);
   });
@@ -227,7 +236,9 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ componentName, includeMarkdown, maxPages, maxMarkdownChars }) => {
-    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    let routeCache: string;
+    try { routeCache = await resolveComponentCache(cacheDir, componentName); }
+    catch (error) { return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), component: componentName, pages: [] }); }
     const routeStore = new MaterialDocsStore(routeCache);
     const status = await routeStore.getStatus(maxAgeHours);
     return jsonResult({

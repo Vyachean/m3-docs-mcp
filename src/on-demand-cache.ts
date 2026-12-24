@@ -1,4 +1,4 @@
-import { mkdir, access } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { crawlMaterialDocs } from './crawler.js';
 import { cacheStatus } from './cache.js';
@@ -11,14 +11,19 @@ export async function resolveRouteCacheDir(cacheDir: string, route: string, time
   const normalized = `/${route.replace(/^\/+|\/+$/g, '')}`;
   const fullGraph = await readRouteGraph(cacheDir);
   const fullPages = await readPageGraph(cacheDir);
-  if (fullGraph && fullPages?.pages.some((page) => page.route === normalized)) return cacheDir;
-  const slug = normalized.replace(/^\/+/, '').split('/').slice(0, normalized.includes('/components/') ? 2 : undefined).join('/');
+  const isCovered = (pages: typeof fullPages) => pages?.pages.some((page) => page.route === normalized || page.route.startsWith(`${normalized}/`)) ?? false;
+  if (fullGraph && isCovered(fullPages)) return cacheDir;
+  const sourceRoute = fullGraph?.routes
+    .map((entry) => entry.route)
+    .filter((candidate) => normalized === candidate || normalized.startsWith(`${candidate}/`))
+    .sort((a, b) => b.length - a.length)[0] ?? normalized;
+  const slug = sourceRoute.replace(/^\/+|\/+$/g, '');
   const target = join(cacheDir, 'on-demand', slug);
   const graph = await readRouteGraph(target);
   const pages = await readPageGraph(target);
-  if (graph && pages?.pages.some((page) => page.route === normalized)) {
+  if (graph && isCovered(pages)) {
     const status = await cacheStatus(target);
-    if (!status.isFresh) void refreshRoute(cacheDir, target, normalized);
+    if (!status.isFresh) void refreshRoute(cacheDir, target, sourceRoute);
     return target;
   }
   const key = `${cacheDir}:${slug}`;
@@ -26,7 +31,7 @@ export async function resolveRouteCacheDir(cacheDir: string, route: string, time
   if (!pending) {
     pending = (async () => {
       await mkdir(join(cacheDir, 'on-demand'), { recursive: true });
-      await crawlMaterialDocs({ cacheDir: target, routes: [normalized], maxPages: null, minPageCount: 0, concurrency: 1 });
+      await crawlMaterialDocs({ cacheDir: target, routes: [sourceRoute], maxPages: null, minPageCount: 0, concurrency: 1 });
       return target;
     })().finally(() => inFlight.delete(key));
     inFlight.set(key, pending);
@@ -46,6 +51,3 @@ async function refreshRoute(cacheDir: string, target: string, route: string): Pr
   await refresh.catch(() => undefined);
 }
 
-export async function hasCacheDirectory(cacheDir: string): Promise<boolean> {
-  try { await access(join(cacheDir, 'index.json')); return true; } catch { return false; }
-}
