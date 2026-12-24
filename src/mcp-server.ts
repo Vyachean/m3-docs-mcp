@@ -33,6 +33,7 @@ import {
 import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
 import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
+import { resolveRouteCacheDir } from './on-demand-cache.js';
 import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
@@ -73,7 +74,8 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentOverviewOutputSchema
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'token', 'resource']);
+    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const context = await loadGraphToolContext(routeCache, ['route', 'page', 'token', 'resource']);
     return jsonResult(getComponentOverview(context, componentName));
   });
 
@@ -127,8 +129,14 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
   }, async ({ route, path, pathOrUrl, view, maxMarkdownChars }) => {
     const pageRoute = route ?? path ?? pathOrUrl;
     if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
-    const context = await loadGraphToolContext(cacheDir, ['page', 'artifacts']);
-    return jsonResult(await getPage(context, store, { route: pageRoute, view, maxMarkdownChars }));
+    try {
+      const sourceRoute = pageRoute.match(/^(?:https?:\/\/[^/]+)?\/?(components\/[^/]+)/)?.[1] ?? pageRoute.replace(/^\/+/, '').split('/').slice(0, 2).join('/');
+      const routeCache = await resolveRouteCacheDir(cacheDir, sourceRoute);
+      const context = await loadGraphToolContext(routeCache, ['page', 'artifacts']);
+      return jsonResult(await getPage(context, new MaterialDocsStore(routeCache), { route: pageRoute, view, maxMarkdownChars }));
+    } catch (error) {
+      return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), found: false, view, route: pageRoute });
+    }
   });
 
   server.registerTool('get_component_tokens', {
@@ -142,7 +150,8 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTokensOutputSchema
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
-    const context = await loadGraphToolContext(cacheDir, ['token']);
+    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const context = await loadGraphToolContext(routeCache, ['token']);
     return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
   });
 
@@ -153,7 +162,8 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentTabsOutputSchema
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir, ['route']);
+    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const context = await loadGraphToolContext(routeCache, ['route']);
     return jsonResult(getComponentTabs(context, componentName));
   });
 
@@ -165,7 +175,8 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: GetComponentResourcesOutputSchema
   }, async ({ componentName, offset }) => {
-    const context = await loadGraphToolContext(cacheDir, ['resource']);
+    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const context = await loadGraphToolContext(routeCache, ['resource']);
     return jsonResult(getComponentResources(context, componentName, { offset }), true);
   });
 
@@ -197,9 +208,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ pathOrUrl }) => {
-    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'page', null);
-    if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status), page: toPagePayload(await store.getPage(pathOrUrl)) });
+    try {
+      const route = pathOrUrl.match(/^(?:https?:\/\/[^/]+)?\/?([^?#]+)/)?.[1] ?? pathOrUrl;
+      const routeCache = await resolveRouteCacheDir(cacheDir, route.replace(/\.md$/, ''));
+      const routeStore = new MaterialDocsStore(routeCache);
+      const status = await routeStore.getStatus(maxAgeHours);
+      return jsonResult({ ...healthyCacheStatus(status), page: toPagePayload(await routeStore.getPage(pathOrUrl)) });
+    } catch (error) { return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error), page: null }); }
   });
 
   server.registerTool('get_component_docs', {
@@ -212,12 +227,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ componentName, includeMarkdown, maxPages, maxMarkdownChars }) => {
-    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'pages', []);
-    if (unavailable) return unavailable;
+    const routeCache = await resolveRouteCacheDir(cacheDir, `components/${componentName.trim().toLowerCase().replace(/\s+/g, '-')}`);
+    const routeStore = new MaterialDocsStore(routeCache);
+    const status = await routeStore.getStatus(maxAgeHours);
     return jsonResult({
       ...healthyCacheStatus(status),
       component: componentName,
-      pages: (await store.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
+      pages: (await routeStore.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
     });
   });
 

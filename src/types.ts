@@ -684,6 +684,8 @@ export type CrawlProgress = {
 export type CrawlProgressHandler = (progress: CrawlProgress) => void;
 
 export type CrawlOptions = {
+  /** When set, extract only these source routes (including their tab pages). */
+  routes?: string[];
   baseUrl?: string;
   /** null/undefined means a full refresh with no source-route truncation. */
   maxPages?: number | null;
