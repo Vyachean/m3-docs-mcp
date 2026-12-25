@@ -122,6 +122,9 @@ vi.mock('../src/store.js', () => ({
   }
 }));
 
+vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: vi.fn(async () => ({ routeGraph: null })) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
+
 const { serveMcp } = await import('../src/mcp-server.js');
 
 function parseToolResult(result: ToolResult) {
@@ -155,10 +158,7 @@ describe('serveMcp', () => {
     mocks.connect.mockClear();
     mocks.createdStores.length = 0;
     mocks.nextStores.length = 0;
-    delete process.env.M3_DOCS_AUTO_UPDATE;
     delete process.env.M3_DOCS_MAX_AGE_HOURS;
-    delete process.env.M3_DOCS_STARTUP_MAX_PAGES;
-    delete process.env.M3_DOCS_STARTUP_CONCURRENCY;
     process.env.M3_DOCS_DEBUG_TOOLS = 'true';
   });
 
@@ -167,7 +167,7 @@ describe('serveMcp', () => {
     const store = mocks.makeStore();
     mocks.nextStores.push(store);
 
-    await serveMcp({ autoUpdate: false });
+    await serveMcp({});
 
     expect(mocks.serverConfigs).toHaveLength(1);
     expect(mocks.serverConfigs[0]?.config).toEqual({ name: 'm3-docs-mcp', version: '0.1.0' });
@@ -200,7 +200,7 @@ describe('serveMcp', () => {
 
   it('registers troubleshooting tools when explicitly enabled', async () => {
     delete process.env.M3_DOCS_DEBUG_TOOLS;
-    await serveMcp({ autoUpdate: false, debugTools: true });
+    await serveMcp({ debugTools: true });
     expect(mocks.toolDefinitions.map((tool) => tool.name).slice(-5)).toEqual([
       'material_docs_cache_diagnostics', 'get_route_artifacts', 'get_raw_artifact',
       'explain_route_coverage', 'explain_resource_resolution'
@@ -209,28 +209,21 @@ describe('serveMcp', () => {
 
   it('registers troubleshooting tools with M3_DOCS_DEBUG_TOOLS=true', async () => {
     process.env.M3_DOCS_DEBUG_TOOLS = 'true';
-    await serveMcp({ autoUpdate: false });
+    await serveMcp({});
     expect(mocks.toolDefinitions.map((tool) => tool.name)).toContain('get_route_artifacts');
     expect(mocks.toolDefinitions.map((tool) => tool.name)).toContain('material_docs_cache_diagnostics');
   });
 
-  it('uses environment options for startup refresh and disables it through M3_DOCS_AUTO_UPDATE', async () => {
-    process.env.M3_DOCS_AUTO_UPDATE = 'false';
-    process.env.M3_DOCS_MAX_AGE_HOURS = '12';
-    process.env.M3_DOCS_STARTUP_MAX_PAGES = '33';
-    const store = mocks.makeStore(mocks.makeStatus({ isFresh: false }));
+  it('does not start a full refresh for an empty cache on serve', async () => {
+    const store = mocks.makeStore(mocks.makeStatus({ hasCache: false, isFresh: false, pageCount: 0 }));
     mocks.nextStores.push(store);
 
     await serveMcp({ cacheDir: '/cache' });
-    const status = await callTool('material_docs_cache_status', {});
-
     expect(store.refresh).not.toHaveBeenCalled();
-    expect(store.getStatus).toHaveBeenCalledWith(12);
-    expect(status).toMatchObject({ autoUpdate: false, refresh: { running: false, error: null } });
   });
 
   it('trims tool string inputs and validates tool bounds', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const searchSchema = schemaFor('search_material_docs');
     expect(searchSchema.query.safeParse(' dialogs ').data).toBe('dialogs');
@@ -266,109 +259,12 @@ describe('serveMcp', () => {
     expect(refreshSchema.force.safeParse(true).success).toBe(true);
   });
 
-  it('starts a missing-cache refresh in the background and does not block search tools', async () => {
-    let resolveRefresh: (index: MaterialIndex) => void = () => undefined;
-    const store = mocks.makeStore(mocks.makeStatus({ hasCache: false, capturedAt: null, pageCount: 0, attemptedPageCount: 0, ageMs: null, isFresh: false }));
-    store.refresh.mockImplementation(() => new Promise<MaterialIndex>((resolve) => { resolveRefresh = resolve; }));
-    mocks.nextStores.push(store);
-
-    await serveMcp({ cacheDir: '/cache', startupMaxPages: 125 });
-    await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledWith(expect.objectContaining({
-      maxPages: 125,
-      concurrency: 6,
-      maxPagesExplicit: true,
-      promotePartial: false
-    })));
-    expect(store.refresh.mock.calls[0]?.[0]?.onProgress).toEqual(expect.any(Function));
-
-    const result = await callTool('search_material_docs', { query: 'dialogs', limit: 5 });
-
-    expect(result).toMatchObject({
-      message: 'Material 3 docs cache is being built. Retry this tool after the background refresh completes.',
-      results: [],
-      refresh: { running: true, completedAt: null, error: null }
-    });
-    expect(store.getStatus).toHaveBeenCalledTimes(2);
-    expect(store.searchDocs).not.toHaveBeenCalled();
-
-    resolveRefresh(mocks.makeIndex());
-    await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledTimes(1));
-  });
-
-  it('does not refresh a fresh existing cache on startup', async () => {
-    const store = mocks.makeStore(mocks.makeStatus({ isFresh: true }));
+  it('does not start a full refresh for a stale cache on serve', async () => {
+    const store = mocks.makeStore(mocks.makeStatus({ isFresh: false, ageMs: 48 * 60 * 60 * 1000 }));
     mocks.nextStores.push(store);
 
     await serveMcp({ cacheDir: '/cache' });
-    await vi.waitFor(() => expect(store.getStatus).toHaveBeenCalledWith(168));
-
     expect(store.refresh).not.toHaveBeenCalled();
-  });
-
-  it('refreshes a stale cache in the background while continuing to serve it', async () => {
-    let resolveRefresh: (index: MaterialIndex) => void = () => undefined;
-    const searchResult: SearchResult = {
-      title: 'Dialogs',
-      url: 'https://m3.material.io/components/dialogs/overview',
-      path: 'components/dialogs/overview.md',
-      section: 'components/dialogs',
-      headings: ['Dialogs'],
-      score: 1,
-      excerpt: 'Dialogs provide guidance.'
-    };
-    const store = mocks.makeStore(mocks.makeStatus({ isFresh: false, ageMs: 48 * 60 * 60 * 1000 }));
-    store.refresh.mockImplementation(() => new Promise<MaterialIndex>((resolve) => { resolveRefresh = resolve; }));
-    store.searchDocs.mockResolvedValue([searchResult]);
-    mocks.nextStores.push(store);
-
-    await serveMcp({ cacheDir: '/cache', startupMaxPages: 250 });
-    await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledWith(expect.objectContaining({
-      maxPages: 250,
-      concurrency: 6,
-      maxPagesExplicit: true,
-      promotePartial: false
-    })));
-
-    const result = await callTool('search_material_docs', { query: 'dialogs', limit: 10 });
-    expect(result).toMatchObject({
-      cache: { hasCache: true, isFresh: false },
-      results: [{
-        title: searchResult.title,
-        path: searchResult.path,
-        route: '/components/dialogs/overview',
-        sourceUrl: searchResult.url,
-        section: searchResult.section,
-        headings: searchResult.headings,
-        excerpt: searchResult.excerpt,
-        score: searchResult.score
-      }],
-      refresh: { running: true, completedAt: null, error: null }
-    });
-    expect(store.searchDocs).toHaveBeenCalledWith('dialogs', 10);
-
-    resolveRefresh(mocks.makeIndex());
-  });
-
-  it('keeps a stale cache readable and reports a failed background refresh', async () => {
-    const store = mocks.makeStore(mocks.makeStatus({ isFresh: false, ageMs: 48 * 60 * 60 * 1000 }));
-    store.refresh.mockRejectedValue(new Error('refresh failed'));
-    store.searchDocs.mockResolvedValue([]);
-    mocks.nextStores.push(store);
-
-    await serveMcp({ cacheDir: '/cache' });
-    await vi.waitFor(() => expect(store.refresh).toHaveBeenCalledTimes(1));
-    await vi.waitFor(async () => {
-      const status = await callTool('material_docs_cache_status', {});
-      expect(status).toMatchObject({ refresh: { running: false, error: 'refresh failed' } });
-    });
-
-    const result = await callTool('search_material_docs', { query: 'dialogs', limit: 10 });
-    expect(result).toMatchObject({
-      cache: { hasCache: true, isFresh: false },
-      results: [],
-      refresh: { running: false, error: 'refresh failed' }
-    });
-    expect(store.searchDocs).toHaveBeenCalledWith('dialogs', 10);
   });
 
   it('uses the same store refresh path for explicit long-running refresh requests', async () => {
@@ -377,7 +273,7 @@ describe('serveMcp', () => {
     store.refresh.mockResolvedValue(index);
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const result = await callTool('refresh_material_docs', { maxPages: 77 });
 
     expect(store.refresh).toHaveBeenCalledWith({ maxPages: 77, maxPagesExplicit: true, concurrency: 1, promotePartial: false, force: false });
@@ -390,7 +286,7 @@ describe('serveMcp', () => {
     store.refresh.mockResolvedValue(index);
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     await callTool('refresh_material_docs', { maxPages: 77, force: true });
 
     expect(store.refresh).toHaveBeenCalledWith({ maxPages: 77, maxPagesExplicit: true, concurrency: 1, promotePartial: false, force: true });
@@ -400,7 +296,7 @@ describe('serveMcp', () => {
     const store = mocks.makeStore();
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const refreshTool = mocks.toolDefinitions.find((tool) => tool.name === 'refresh_material_docs');
     expect(refreshTool?.description).toContain('long-running operation');
@@ -438,7 +334,7 @@ describe('serveMcp', () => {
     });
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const result = await callTool('material_docs_cache_diagnostics', {});
     const diagnostics = result.diagnostics as Record<string, unknown>;
 
@@ -473,7 +369,7 @@ describe('serveMcp', () => {
     });
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const summaryOnly = await callTool('material_docs_cache_diagnostics', { summaryOnly: true });
     expect(summaryOnly.diagnostics as Record<string, unknown>).not.toHaveProperty('filteredRouteDiagnostics');
@@ -544,7 +440,7 @@ describe('serveMcp', () => {
     store.listComponents.mockResolvedValue([{ component: 'buttons', section: 'components/buttons', path: 'components/buttons/specs.md' }]);
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const responses = await Promise.all([
       callTool('search_material_docs', { query: 'buttons', limit: 5 }),
@@ -583,7 +479,7 @@ describe('serveMcp', () => {
     });
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const result = await callTool('material_docs_cache_diagnostics', { includeFullDiagnostics: true });
 
     expect((result.diagnostics as Record<string, unknown>).fullDiagnostics).toEqual(diagnosticsPayload);
@@ -602,7 +498,7 @@ describe('serveMcp', () => {
     });
     mocks.nextStores.push(store);
 
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const result = await callTool('material_docs_cache_diagnostics', {});
     const diagnostics = result.diagnostics as Record<string, unknown>;
 

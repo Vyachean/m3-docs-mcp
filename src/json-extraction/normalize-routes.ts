@@ -39,6 +39,7 @@ export type NormalizeRoutesError = { ok: false; reason: string };
 export type NormalizeRoutesSuccess = { ok: true } & NormalizeRoutesResult;
 
 export type FilterRoutesOptions = {
+  routes?: string[];
   includeBlog: boolean;
   maxPages: number | null;
   requiredPaths?: string[];
@@ -189,20 +190,25 @@ export function filterRoutes(routes: NormalizedRoute[], options: FilterRoutesOpt
   }
 
   const requiredPaths = new Set(options.requiredPaths ?? []);
-  const required = candidates.filter((r) => requiredPaths.has(r.path));
+  const requestedRoutes = options.routes ? new Set(options.routes.map((route) => `/${route.replace(/^\/+|\/+$/g, '')}`)) : null;
+  const routeCandidates = requestedRoutes ? candidates.filter((route) => requestedRoutes.has(`/${route.path.replace(/^\/+|\/+$/g, '')}`)) : candidates;
+  if (requestedRoutes) {
+    for (const route of candidates) if (!routeCandidates.includes(route)) skipped.push({ path: route.path, reason: 'not-selected' });
+  }
+  const required = routeCandidates.filter((r) => requiredPaths.has(r.path));
   // Order the remaining candidates by crawl priority (components/styles/foundations first, then
   // develop/get-started, then resources, ...) so a tight maxPages budget spends its non-required
   // slots on modern app routes likely to resolve via the bundle table, not legacy static pages
   // (e.g. design/material-studies/*.html) that predate the Angular app and were never registered
   // in the bundle's route table.
   const rest = candidates
-    .filter((r) => !requiredPaths.has(r.path))
+    .filter((r) => !requiredPaths.has(r.path) && routeCandidates.includes(r))
     .sort((a, b) => compareMaterialRoutePriority(a.path, b.path));
 
   let selected: SelectedRoute[];
   let truncatedByMaxPages = false;
   let skippedNotSelectedCount = 0;
-  if (options.maxPages === null || candidates.length <= options.maxPages) {
+  if (requestedRoutes || options.maxPages === null || routeCandidates.length <= options.maxPages) {
     selected = [
       ...required.map((r) => ({ ...r, selectedBecause: 'budget' as const })),
       ...rest.map((r) => ({ ...r, selectedBecause: 'budget' as const })),

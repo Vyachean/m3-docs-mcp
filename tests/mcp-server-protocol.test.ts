@@ -7,6 +7,8 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { serveMcp } from '../src/mcp-server.js';
 
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
+
 const tempDirs: string[] = [];
 
 type TextContent = { type: 'text'; text: string };
@@ -31,7 +33,7 @@ describe('MCP protocol surface', () => {
       configuredServer = this;
     });
 
-    await serveMcp({ cacheDir, autoUpdate: false });
+    await serveMcp({ cacheDir });
     expect(configuredServer).not.toBeNull();
     connectSpy.mockRestore();
 
@@ -61,16 +63,7 @@ describe('MCP protocol surface', () => {
         arguments: { componentName: 'button' }
       });
 
-      expect(result.structuredContent).toMatchObject({
-        available: false,
-        component: 'button',
-        found: false,
-        canonicalName: null,
-        routes: [],
-        tabs: [],
-        tokenTables: [],
-        recommendedRoutes: []
-      });
+      expect(result.structuredContent).toMatchObject({ available: false, message: expect.any(String) });
 
       expect(Array.isArray(result.content)).toBe(true);
       if (!Array.isArray(result.content)) throw new Error('Expected MCP content array');

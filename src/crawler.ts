@@ -621,7 +621,7 @@ async function discoverSitemapLinks(baseUrl: string): Promise<string[]> {
   return (await discoverSitemapDocPaths(baseUrl)).map((docPath) => new URL(docPath, baseUrl).toString().replace(/\/$/, ''));
 }
 
-async function discoverSitemapDocPaths(
+export async function discoverSitemapDocPaths(
   baseUrl: string,
   diagnostics: FetchDiagnostic[] = [],
   onFetched?: (sitemapUrl: string, body: string, response: Response) => void
@@ -1149,17 +1149,24 @@ export async function crawlMaterialDocs(options: CrawlOptions = {}): Promise<Mat
     const crawlResult = await crawlIntoCache(stagingCacheDir, trackingOptions, previousIndex, targetCacheDir, logger);
     crawledIndex = crawlResult.index;
     crawledDsdbState = crawlResult.dsdbState;
-    assertValidIndex(crawledIndex, options.minPageCount ?? DEFAULT_MIN_PAGE_COUNT);
-    assertSafeCachePromotion(crawledIndex, previousIndex, { force: options.force });
+    if (options.routes?.length) {
+      // A targeted run replaces its whole on-demand directory, so an empty result must never be promoted.
+      assertValidIndex(crawledIndex, 1);
+    } else {
+      assertValidIndex(crawledIndex, options.minPageCount ?? DEFAULT_MIN_PAGE_COUNT);
+      assertSafeCachePromotion(crawledIndex, previousIndex, { force: options.force });
+    }
     const shouldKeepExistingVerifiedCache = Boolean(
       previousIndex
       && previousIndex.coverageDiagnostics?.coverageHealth === 'verified'
       && !(previousIndex.coverageDiagnostics?.isLimitedRun ?? false)
+      && !options.routes?.length
       && (crawledIndex.coverageDiagnostics?.isLimitedRun ?? false)
       && options.promotePartial !== true
     );
     const shouldSkipInitialPartialPromotion = Boolean(
-      !previousIndex
+      !options.routes?.length
+      && !previousIndex
       && (crawledIndex.coverageDiagnostics?.isLimitedRun ?? false)
       && options.promotePartial !== true
     );
@@ -2336,6 +2343,7 @@ async function crawlIntoCache(cacheDir: string, options: CrawlOptions, previousI
       })), {
         includeBlog,
         maxPages,
+        routes: options.routes,
         requiredPaths: REQUIRED_VALIDATION_PARENT_PATHS
       });
       for (const skip of filtered.skipped) {

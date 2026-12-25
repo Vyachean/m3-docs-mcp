@@ -73,6 +73,7 @@ vi.mock('../src/store.js', () => ({
     }
   }
 }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir), onDemandCacheDirs: vi.fn(async () => []), siteRoutes: vi.fn(async () => []) }));
 
 vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: mocks.loadGraphToolContext }));
 vi.mock('../src/mcp-tools/get-component-overview.js', () => ({ getComponentOverview: mocks.getComponentOverview }));
@@ -135,7 +136,7 @@ describe('serveMcp graph-oriented tool boundary', () => {
   });
 
   it('forwards validated graph-tool inputs through the public MCP handlers', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const store = mocks.createdStores[0];
     expect(store).toBeDefined();
 
@@ -210,7 +211,7 @@ describe('serveMcp graph-oriented tool boundary', () => {
   });
 
   it('serializes token and resource tool results compactly on the wire', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
     const payload = { tool: 'payload', rows: Array.from({ length: 180 }, (_, i) => ({ tokenName: `token-${i}`, value: 'resolved', detail: 'x'.repeat(30) })), resources: Array.from({ length: 180 }, (_, i) => ({ resourceId: `resource-${i}`, route: '/components/switch/specs', detail: 'x'.repeat(30) })) };
     mocks.getComponentTokens.mockReturnValue(payload);
     mocks.getComponentResources.mockReturnValue(payload);
@@ -224,7 +225,7 @@ describe('serveMcp graph-oriented tool boundary', () => {
   });
 
   it('declares structured output schemas for graph tools', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     for (const name of [
       'get_component_overview',
@@ -245,7 +246,7 @@ describe('serveMcp graph-oriented tool boundary', () => {
   });
 
   it('enforces graph-tool defaults and meaningful public input bounds', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const overviewSchema = schemaFor('get_component_overview');
     expect(overviewSchema.componentName.safeParse(' Buttons ').data).toBe('Buttons');

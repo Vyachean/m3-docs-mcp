@@ -31,9 +31,10 @@ import {
   SearchStructuredDocsOutputSchema,
 } from './mcp-tools/output-schemas.js';
 import { searchStructuredDocs } from './mcp-tools/search-structured-docs.js';
-import { parseBoundedPositiveIntegerOption, parsePositiveIntegerOption, parsePositiveNumberOption } from './options.js';
+import { parsePositiveNumberOption } from './options.js';
 import { MaterialDocsStore } from './store.js';
-import type { CacheDiagnostics, CacheStatus, CrawlProgress, SearchResult } from './types.js';
+import { resolveRouteCacheDir, resolveComponentCacheDir, onDemandCacheDirs, siteRoutes } from './on-demand-cache.js';
+import type { CacheDiagnostics, CacheStatus, SearchResult } from './types.js';
 
 const MCP_SERVER_INSTRUCTIONS = [
   'Use graph-oriented tools as the primary Material 3 documentation interface.',
@@ -43,6 +44,10 @@ const MCP_SERVER_INSTRUCTIONS = [
   'Read tools report cache/graph availability explicitly; do not guess Material guidance when the requested data is unavailable.',
 ].join(' ');
 
+function unavailableResult(error: unknown) {
+  return jsonResult({ available: false, message: error instanceof Error ? error.message : String(error) });
+}
+
 function jsonResult<T extends object>(value: T, compact = false) {
   const structuredContent: Record<string, unknown> = Object.fromEntries(Object.entries(value));
   return {
@@ -51,52 +56,34 @@ function jsonResult<T extends object>(value: T, compact = false) {
   };
 }
 
-type StartupRefreshState = {
-  startedAt: string | null;
-  completedAt: string | null;
-  running: boolean;
-  error: string | null;
-  elapsedMs: number | null;
-  maxPages: number | null;
-  concurrency: number;
-  progress: CrawlProgress | null;
-};
-
 type CacheAvailability = {
   status: CacheStatus;
   unavailable: ReturnType<typeof jsonResult> | null;
 };
 
-export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; autoUpdate?: boolean; startupMaxPages?: number; startupConcurrency?: number; debugTools?: boolean } = {}): Promise<void> {
+
+export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: number; debugTools?: boolean } = {}): Promise<void> {
   const cacheDir = options.cacheDir ?? getDefaultCacheDir();
   const maxAgeHours = parsePositiveNumberOption('M3_DOCS_MAX_AGE_HOURS', options.maxAgeHours ?? process.env.M3_DOCS_MAX_AGE_HOURS, DEFAULT_CACHE_MAX_AGE_HOURS);
-  const autoUpdate = options.autoUpdate ?? process.env.M3_DOCS_AUTO_UPDATE !== 'false';
-  const startupMaxPagesInput = options.startupMaxPages ?? process.env.M3_DOCS_STARTUP_MAX_PAGES;
-  const startupMaxPages = startupMaxPagesInput === undefined ? undefined : parsePositiveIntegerOption('M3_DOCS_STARTUP_MAX_PAGES', startupMaxPagesInput);
-  const startupConcurrency = parseBoundedPositiveIntegerOption('M3_DOCS_STARTUP_CONCURRENCY', options.startupConcurrency ?? process.env.M3_DOCS_STARTUP_CONCURRENCY, 6, MAX_CRAWL_CONCURRENCY);
   const debugTools = options.debugTools ?? process.env.M3_DOCS_DEBUG_TOOLS === 'true';
   const store = new MaterialDocsStore(cacheDir);
-  const startupRefresh = createStartupRefreshController(store, startupMaxPages, startupConcurrency);
   const server = new McpServer(
     { name: 'm3-docs-mcp', version: '0.1.0' },
     { instructions: MCP_SERVER_INSTRUCTIONS }
   );
-
-  if (autoUpdate) {
-    startupRefresh.refreshIfNeeded(maxAgeHours).catch((error: unknown) => {
-      console.error('Failed to check Material 3 docs cache freshness:', error instanceof Error ? error.message : String(error));
-    });
-  }
 
   server.registerTool('get_component_overview', {
     description: 'Summarize a component, its routes, tabs, tokens, resources, and recommended follow-ups.',
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
-    outputSchema: GetComponentOverviewOutputSchema
+    outputSchema: GetComponentOverviewOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'token', 'resource']);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
+    const context = await loadGraphToolContext(routeCache, ['route', 'page', 'token', 'resource']);
     return jsonResult(getComponentOverview(context, componentName));
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('search_structured_docs', {
@@ -105,10 +92,21 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       query: z.string().trim().min(1),
       limit: z.number().int().min(1).max(100).default(20)
     },
-    outputSchema: SearchStructuredDocsOutputSchema
+    outputSchema: SearchStructuredDocsOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ query, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'resource', 'token', 'section']);
-    return jsonResult(searchStructuredDocs(context, query, limit));
+    const result = searchStructuredDocs(context, query, limit);
+    if (result.available !== false) return jsonResult(result);
+    try {
+      const dirs = await onDemandCacheDirs(cacheDir);
+      const partial = (await Promise.all(dirs.map((dir) => loadGraphToolContext(dir, ['route', 'page', 'resource', 'token', 'section']))))
+        .map((entry) => searchStructuredDocs(entry, query, limit).results).flat();
+      const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+      const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => words.every((word) => route.toLowerCase().includes(word)))
+        .map((route) => ({ kind: 'route' as const, route, title: route, excerpt: route }));
+      const results = [...new Map([...partial, ...catalog].map((match) => [`${match.kind}:${match.route}:${match.title}:${match.excerpt}`, match])).values()].slice(0, limit);
+      return jsonResult({ available: true, partial: true, message: 'Results include cached pages and route titles; full-text coverage is partial.', query, results });
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('list_routes', {
@@ -119,10 +117,24 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       search: z.string().trim().min(1).optional(),
       limit: z.number().int().min(1).max(500).default(100)
     },
-    outputSchema: ListRoutesOutputSchema
+    outputSchema: ListRoutesOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ section, coverageStatus, search, limit }) => {
     const context = await loadGraphToolContext(cacheDir, ['route', 'page', 'index']);
-    return jsonResult(listRoutes(context, { section, coverageStatus, search, limit }));
+    const result = listRoutes(context, { section, coverageStatus, search, limit });
+    if (result.available !== false) return jsonResult(result);
+    try {
+      const dirs = await onDemandCacheDirs(cacheDir);
+      const partialResults = (await Promise.all(dirs.map((dir) => loadGraphToolContext(dir, ['route', 'page', 'index'])))).map((entry) => listRoutes(entry, { section, coverageStatus, search, limit })).filter((entry) => entry.available);
+      const routes = partialResults.flatMap((entry) => entry.routes);
+      const catalog = await siteRoutes(cacheDir, maxAgeHours);
+      const query = search?.toLowerCase();
+      for (const route of catalog) if ((!query || `${route}`.toLowerCase().includes(query)) && (!section || route.toLowerCase().includes(section.toLowerCase()))) {
+        routes.push({ route, title: route, section: route.split('/')[1] ?? null, canonicalRoute: route, coverageStatus: 'unresolved', hasStructuredPage: false, hasMarkdown: false });
+      }
+      const unique = [...new Map(routes.map((entry) => [entry.route, entry])).values()];
+      const limited = unique.slice(0, limit);
+      return jsonResult({ available: true, partial: true, message: 'Route catalog and cached pages are available; coverage is partial.', totalMatched: unique.length, returned: limited.length, truncated: unique.length > limited.length, routes: limited });
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_route', {
@@ -145,12 +157,17 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       view: z.union([z.literal('structured'), z.literal('markdown'), z.literal('raw-summary')]).default('structured'),
       maxMarkdownChars: z.number().int().min(200).max(100_000).default(20_000)
     },
-    outputSchema: GetPageOutputSchema
+    outputSchema: GetPageOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ route, path, pathOrUrl, view, maxMarkdownChars }) => {
     const pageRoute = route ?? path ?? pathOrUrl;
     if (!pageRoute) return jsonResult({ available: true, message: 'Provide route, path, or pathOrUrl.', found: false, view, route: '/' });
-    const context = await loadGraphToolContext(cacheDir, ['page', 'artifacts']);
-    return jsonResult(await getPage(context, store, { route: pageRoute, view, maxMarkdownChars }));
+    try {
+      const routeCache = await resolveRouteCacheDir(cacheDir, pageRoute.replace(/^(?:https?:\/\/[^/]+)?\/?/, '').replace(/\?.*$/, ''), 25_000, maxAgeHours);
+      const context = await loadGraphToolContext(routeCache, ['page', 'artifacts']);
+      return jsonResult(await getPage(context, new MaterialDocsStore(routeCache), { route: pageRoute, view, maxMarkdownChars }));
+    } catch (error) {
+      return unavailableResult(error);
+    }
   });
 
   server.registerTool('get_component_tokens', {
@@ -162,10 +179,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       tokenNameContains: z.string().trim().min(1).optional(),
       offset: z.number().int().nonnegative().optional()
     },
-    outputSchema: GetComponentTokensOutputSchema
+    outputSchema: GetComponentTokensOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName, table, tokenSet, tokenNameContains, offset }) => {
-    const context = await loadGraphToolContext(cacheDir, ['token']);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
+    const context = await loadGraphToolContext(routeCache, ['token']);
     return jsonResult(getComponentTokens(context, componentName, { table, tokenSet, tokenNameContains, offset }), true);
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_tabs', {
@@ -173,10 +193,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     inputSchema: {
       componentName: z.string().trim().min(1)
     },
-    outputSchema: GetComponentTabsOutputSchema
+    outputSchema: GetComponentTabsOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName }) => {
-    const context = await loadGraphToolContext(cacheDir, ['route']);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
+    const context = await loadGraphToolContext(routeCache, ['route']);
     return jsonResult(getComponentTabs(context, componentName));
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_resources', {
@@ -185,18 +208,21 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
       componentName: z.string().trim().min(1),
       offset: z.number().int().nonnegative().optional()
     },
-    outputSchema: GetComponentResourcesOutputSchema
+    outputSchema: GetComponentResourcesOutputSchema.partial().extend({ available: z.boolean(), message: z.string().nullable() })
   }, async ({ componentName, offset }) => {
-    const context = await loadGraphToolContext(cacheDir, ['resource']);
+    try {
+    const routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours);
+    const context = await loadGraphToolContext(routeCache, ['resource']);
     return jsonResult(getComponentResources(context, componentName, { offset }), true);
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('material_docs_cache_status', {
-    description: 'Return documentation cache and background refresh status.',
+    description: 'Return documentation cache status.',
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
-    return jsonResult({ status: await store.getStatus(maxAgeHours), refresh: startupRefresh.state(), autoUpdate });
+    return jsonResult({ status: await store.getStatus(maxAgeHours) });
   });
 
   server.registerTool('search_material_docs', {
@@ -207,9 +233,20 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ query, limit }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'results', []);
-    if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'results', []);
+    if (unavailable) {
+      try {
+        const dirs = await onDemandCacheDirs(cacheDir);
+        const results = (await Promise.all(dirs.map((dir) => new MaterialDocsStore(dir).searchDocs(query, limit)))).flat();
+        const words = query.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+        const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => words.every((word) => route.toLowerCase().includes(word)))
+          .map((route) => ({ title: route, path: route.replace(/^\//, ''), route, sourceUrl: `https://m3.material.io${route}`, section: route.split('/')[1] ?? '', headings: [], excerpt: route, score: 0 }));
+        if (!dirs.length && !catalog.length) return unavailable;
+        const unique = [...new Map([...results.map(toSearchResultPayload), ...catalog].map((entry) => [`${entry.path}`, entry])).values()].slice(0, limit);
+        return jsonResult({ available: true, partial: true, message: 'Results include cached pages and route titles; full-text coverage is partial.', results: unique });
+      } catch (error) { return unavailableResult(error); }
+    }
+    return jsonResult({ ...healthyCacheStatus(status), results: (await store.searchDocs(query, limit)).map(toSearchResultPayload) });
   });
 
   server.registerTool('get_material_page', {
@@ -219,9 +256,13 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ pathOrUrl }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'page', null);
-    if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), page: toPagePayload(await store.getPage(pathOrUrl)) });
+    try {
+      const route = pathOrUrl.match(/^(?:https?:\/\/[^/]+)?\/?([^?#]+)/)?.[1] ?? pathOrUrl;
+      const routeCache = await resolveRouteCacheDir(cacheDir, route.replace(/\.md$/, ''), 25_000, maxAgeHours);
+      const routeStore = routeCache === cacheDir ? store : new MaterialDocsStore(routeCache);
+      const status = await routeStore.getStatus(maxAgeHours);
+      return jsonResult({ ...healthyCacheStatus(status), page: toPagePayload(await routeStore.getPage(pathOrUrl)) });
+    } catch (error) { return unavailableResult(error); }
   });
 
   server.registerTool('get_component_docs', {
@@ -234,12 +275,15 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     },
     outputSchema: CompatibilityObjectOutputSchema
   }, async ({ componentName, includeMarkdown, maxPages, maxMarkdownChars }) => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'pages', []);
-    if (unavailable) return unavailable;
+    let routeCache: string;
+    try { routeCache = await resolveComponentCacheDir(cacheDir, componentName, maxAgeHours); }
+    catch (error) { return unavailableResult(error); }
+    const routeStore = routeCache === cacheDir ? store : new MaterialDocsStore(routeCache);
+    const status = await routeStore.getStatus(maxAgeHours);
     return jsonResult({
-      ...healthyCacheStatus(status, startupRefresh.state()),
+      ...healthyCacheStatus(status),
       component: componentName,
-      pages: (await store.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
+      pages: (await routeStore.getComponentDocs(componentName, { includeMarkdown, maxPages, maxMarkdownChars })).map(toComponentPagePayload)
     });
   });
 
@@ -248,9 +292,21 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     inputSchema: {},
     outputSchema: CompatibilityObjectOutputSchema
   }, async () => {
-    const { status, unavailable } = await cacheAvailability(store, startupRefresh.state(), maxAgeHours, 'components', []);
-    if (unavailable) return unavailable;
-    return jsonResult({ ...healthyCacheStatus(status, startupRefresh.state()), components: await store.listComponents() });
+    const { status, unavailable } = await cacheAvailability(store, maxAgeHours, 'components', []);
+    if (unavailable) {
+      try {
+        const dirs = await onDemandCacheDirs(cacheDir);
+        const components = (await Promise.all(dirs.map((dir) => new MaterialDocsStore(dir).listComponents()))).flat();
+        const catalog = (await siteRoutes(cacheDir, maxAgeHours)).filter((route) => route.startsWith('/components/')).map((route) => {
+          const component = route.split('/')[2] ?? '';
+          return { component, section: 'components', path: `${route.replace(/^\//, '')}/` };
+        }).filter((entry) => entry.component);
+        const unique = [...new Map([...components, ...catalog].map((entry) => [entry.component, entry])).values()];
+        if (!unique.length) return unavailable;
+        return jsonResult({ available: true, partial: true, message: 'Component catalog and cached pages are available; full-text coverage is partial.', components: unique });
+      } catch (error) { return unavailableResult(error); }
+    }
+    return jsonResult({ ...healthyCacheStatus(status), components: await store.listComponents() });
   });
 
   server.registerTool('refresh_material_docs', {
@@ -288,7 +344,6 @@ export async function serveMcp(options: { cacheDir?: string; maxAgeHours?: numbe
     }, async ({ summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics }) => {
       return jsonResult({
         cache: await store.getStatus(maxAgeHours),
-        refresh: startupRefresh.state(),
         diagnostics: filterDiagnostics(await store.getDiagnostics(), { summaryOnly, route, path, failedOnly, skippedOnly, limit, includeFullDiagnostics })
       });
     });
@@ -357,9 +412,9 @@ function toSearchResultPayload(result: SearchResult) {
   };
 }
 
-function healthyCacheStatus(status: CacheStatus, refresh: StartupRefreshState): Record<string, unknown> {
+function healthyCacheStatus(status: CacheStatus): Record<string, unknown> {
   return !status.isFresh || !status.hasCache || status.coverageHealth === 'partial' || status.coverageHealth === 'failed' || status.coverageHealth === 'broken' || status.coverageHealth === 'unverified'
-    ? { cache: status, refresh }
+    ? { cache: status }
     : {};
 }
 
@@ -522,82 +577,15 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function createStartupRefreshController(store: MaterialDocsStore, maxPages: number | undefined, concurrency: number) {
-  let refreshPromise: Promise<void> | null = null;
-  const state: Omit<StartupRefreshState, 'elapsedMs'> = {
-    startedAt: null,
-    completedAt: null,
-    running: false,
-    error: null,
-    maxPages: maxPages ?? null,
-    concurrency,
-    progress: null
-  };
-
-  async function refreshIfNeeded(maxAgeHours: number): Promise<void> {
-    const status = await store.getStatus(maxAgeHours);
-    if (status.hasCache && status.isFresh) return;
-    start();
-  }
-
-  function start(): Promise<void> {
-    if (refreshPromise) return refreshPromise;
-    state.startedAt = new Date().toISOString();
-    state.completedAt = null;
-    state.running = true;
-    state.error = null;
-    state.progress = null;
-    refreshPromise = store.refresh({
-      maxPages,
-      maxPagesExplicit: maxPages !== undefined,
-      concurrency,
-      promotePartial: false,
-      onProgress: (progress) => {
-        state.progress = progress;
-        state.startedAt = progress.startedAt;
-        state.completedAt = progress.completedAt;
-        state.running = progress.running;
-        state.error = progress.error;
-      }
-    })
-      .then(() => {
-        state.completedAt = new Date().toISOString();
-      })
-      .catch((error: unknown) => {
-        state.error = error instanceof Error ? error.message : String(error);
-        console.error('Failed to refresh Material 3 docs cache:', state.error);
-      })
-      .finally(() => {
-        state.running = false;
-        refreshPromise = null;
-      });
-    return refreshPromise;
-  }
-
-  function snapshot(): StartupRefreshState {
-    const elapsedMs = state.progress
-      ? Date.parse(state.progress.updatedAt) - Date.parse(state.progress.startedAt)
-      : state.startedAt && state.running ? Date.now() - Date.parse(state.startedAt) : null;
-    return { ...state, elapsedMs };
-  }
-
-  return {
-    refreshIfNeeded,
-    state: snapshot
-  };
-}
-
-async function cacheAvailability(store: MaterialDocsStore, refresh: StartupRefreshState, maxAgeHours: number, key: string, fallback: unknown): Promise<CacheAvailability> {
+async function cacheAvailability(store: MaterialDocsStore, maxAgeHours: number, key: string, fallback: unknown): Promise<CacheAvailability> {
   const status = await store.getStatus(maxAgeHours);
   if (status.hasCache) return { status, unavailable: null };
   return {
     status,
     unavailable: jsonResult({
+      available: false,
       status,
-      refresh,
-      message: refresh.running
-        ? 'Material 3 docs cache is being built. Retry this tool after the background refresh completes.'
-        : 'Material 3 docs cache is not available. Run refresh_material_docs or m3-docs-mcp update.',
+      message: 'Material 3 docs cache is not available. Run refresh_material_docs or m3-docs-mcp update.',
       [key]: fallback
     })
   };

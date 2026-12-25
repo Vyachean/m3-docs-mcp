@@ -88,6 +88,8 @@ vi.mock('../src/store.js', () => ({
     }
   }
 }));
+vi.mock('../src/mcp-tools/context.js', () => ({ loadGraphToolContext: vi.fn(async () => ({ routeGraph: null })) }));
+vi.mock('../src/on-demand-cache.js', () => ({ resolveRouteCacheDir: vi.fn(async (cacheDir: string) => cacheDir), resolveComponentCacheDir: vi.fn(async (cacheDir: string) => cacheDir) }));
 
 const { serveMcp } = await import('../src/mcp-server.js');
 
@@ -118,7 +120,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('keeps declared object output schemas on compatibility tools', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     for (const name of [
       'search_material_docs',
@@ -134,8 +136,8 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves the public page payload and source URL mapping', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
-    const store = mocks.stores[0] as { getPage: ReturnType<typeof vi.fn> };
+    await serveMcp({ cacheDir: '/cache' });
+    const store = mocks.stores.at(-1) as { getPage: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_material_page', {
       pathOrUrl: ' components/buttons/specs.md '
@@ -159,8 +161,8 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves component response shape and forwards bounded rendering options', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
-    const store = mocks.stores[0] as { getComponentDocs: ReturnType<typeof vi.fn> };
+    await serveMcp({ cacheDir: '/cache' });
+    const store = mocks.stores.at(-1) as { getComponentDocs: ReturnType<typeof vi.fn> };
 
     const result = await callTool('get_component_docs', {
       componentName: ' Buttons ',
@@ -188,7 +190,7 @@ describe('serveMcp legacy compatibility contracts', () => {
   });
 
   it('preserves the discovered-component list instead of returning an empty compatibility shell', async () => {
-    await serveMcp({ cacheDir: '/cache', autoUpdate: false });
+    await serveMcp({ cacheDir: '/cache' });
 
     const result = await callTool('list_material_components', {});
 
