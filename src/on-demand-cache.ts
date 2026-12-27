@@ -105,34 +105,47 @@ function hasRoute(graph: { pages: readonly { route: string }[] } | null, normali
   return graph?.pages.some((page) => page.route === normalized || page.route.startsWith(`${normalized}/`)) ?? false;
 }
 
-/** A source route is the requested path itself, or its immediate parent (the component page of a tab). */
-export function sourceRouteFor(catalog: readonly string[], normalized: string): string | undefined {
-  if (catalog.includes(normalized)) return normalized;
+type MovedRoutes = Readonly<Record<string, string>>;
+
+/** Resolve catalog paths before moved addresses, including page groups represented by their tabs. */
+function routeLookup(catalog: readonly string[], normalized: string, movedRoutes: MovedRoutes = {}): { sourceRoute?: string; movedRoute?: string } {
+  if (catalog.includes(normalized)) return { sourceRoute: normalized };
+  const segments = normalized.split('/').filter(Boolean);
+  if (segments.length >= 2 && catalog.some((route) => route.startsWith(`${normalized}/`))) return { sourceRoute: normalized };
+  const moved = movedRoutes[normalized];
+  if (moved) return { movedRoute: moved };
   const parent = normalized.slice(0, normalized.lastIndexOf('/'));
-  return parent && catalog.includes(parent) ? parent : undefined;
+  const suffix = normalized.slice(parent.length);
+  if (movedRoutes[parent]) return { movedRoute: `${movedRoutes[parent]}${suffix}` };
+  return { sourceRoute: parent && catalog.includes(parent) ? parent : undefined };
 }
 
-async function movedRouteFor(cacheDir: string, normalized: string): Promise<string | undefined> {
+/** A source route is the requested path itself, or its immediate parent (the component page of a tab). */
+export function sourceRouteFor(catalog: readonly string[], normalized: string): string | undefined {
+  return routeLookup(catalog, normalized).sourceRoute;
+}
+
+async function movedRoutesFor(cacheDir: string): Promise<Record<string, string>> {
+  const moved: Record<string, string> = {};
+  const graph = await readRouteGraph(cacheDir);
+  for (const entry of graph?.routes ?? []) for (const alias of entry.aliases) moved[alias] = entry.route;
   try {
     const raw: unknown = JSON.parse(await readFile(join(cacheDir, 'site-routes.json'), 'utf8'));
     const parsed = CatalogFileSchema.safeParse(raw);
-    if (!parsed.success || !parsed.data.movedRoutes) return undefined;
-    const moved = parsed.data.movedRoutes;
-    if (moved[normalized]) return moved[normalized];
-    const parent = normalized.slice(0, normalized.lastIndexOf('/'));
-    const suffix = normalized.slice(parent.length);
-    return moved[parent] ? `${moved[parent]}${suffix}` : undefined;
-  } catch { return undefined; }
+    if (parsed.success) for (const [alias, route] of Object.entries(parsed.data.movedRoutes ?? {})) moved[alias] ??= route;
+  } catch { /* Graph aliases remain available without the compatibility catalog file. */ }
+  return moved;
 }
 
 /** Select a cache containing a route, fetching only that source route when necessary. */
 export async function resolveRouteCacheDir(cacheDir: string, route: string, timeoutMs = 25_000, maxAgeHours?: number): Promise<string> {
   const normalized = `/${route.replace(/^\/+|\/+$/g, '')}`;
   if (hasRoute(await readPageGraph(cacheDir), normalized)) return cacheDir;
-  const sourceRoute = sourceRouteFor(await siteRoutes(cacheDir, maxAgeHours), normalized);
+  const catalog = await siteRoutes(cacheDir, maxAgeHours);
+  const lookup = routeLookup(catalog, normalized, await movedRoutesFor(cacheDir));
+  const sourceRoute = lookup.sourceRoute;
   if (!sourceRoute) {
-    const moved = await movedRouteFor(cacheDir, normalized);
-    if (moved) throw new Error(`Material 3 route ${normalized} moved to ${moved}`);
+    if (lookup.movedRoute) throw new Error(`Material 3 route ${normalized} moved to ${lookup.movedRoute}`);
     throw new Error(`Material 3 route ${normalized} could not be read: route is not in the published route catalog`);
   }
   const target = join(cacheDir, 'on-demand', onDemandDirName(sourceRoute));

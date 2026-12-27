@@ -3,12 +3,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ pages: new Map<string, string[]>(), fresh: true, crawl: vi.fn() }));
+const state = vi.hoisted(() => ({ pages: new Map<string, string[]>(), fresh: true, crawl: vi.fn(), routeGraph: null as { routes: Array<{ route: string; aliases: string[]; tabs: Array<{ route: string }> }> } | null }));
 vi.mock('../src/crawler.js', () => ({ crawlMaterialDocs: state.crawl, discoverSitemapDocPaths: vi.fn(async () => ['/components/buttons']) }));
 vi.mock('../src/json-extraction/fetch-site-meta.js', () => ({ fetchSiteMeta: vi.fn(async () => ({ routes: [] })) }));
 vi.mock('../src/cache.js', () => ({ cacheStatus: vi.fn(async () => ({ isFresh: state.fresh })) }));
 vi.mock('../src/graph/graph-store.js', () => ({
-  readRouteGraph: vi.fn(async () => null),
+  readRouteGraph: vi.fn(async () => state.routeGraph),
   readPageGraph: vi.fn(async (dir: string) => {
     const pages = state.pages.get(dir);
     return pages ? { pages: pages.map((route) => ({ route, provenance: { sourceRoute: null } })) } : null;
@@ -26,7 +26,7 @@ async function writeGraph(dir: string): Promise<void> {
 describe('on-demand route cache', () => {
   let dir: string;
   beforeEach(async () => {
-    state.pages.clear(); state.fresh = true; state.crawl.mockReset();
+    state.pages.clear(); state.fresh = true; state.crawl.mockReset(); state.routeGraph = null;
     dir = await mkdtemp(join(tmpdir(), 'm3-demand-test-'));
     await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: new Date().toISOString(), routes: CATALOG }));
     state.crawl.mockImplementation(async ({ cacheDir, routes }: { cacheDir: string; routes: string[] }) => {
@@ -66,6 +66,11 @@ describe('on-demand route cache', () => {
   it('fetches the parent route for a tab page', async () => {
     await resolveRouteCacheDir(dir, '/foundations/layout/understanding-layout/overview');
     expect(state.crawl).toHaveBeenCalledWith(expect.objectContaining({ routes: ['/foundations/layout/understanding-layout'] }));
+  });
+  it('fetches a page group when the catalog contains only its tab routes', async () => {
+    await writeFile(join(dir, 'site-routes.json'), JSON.stringify({ capturedAt: new Date().toISOString(), routes: ['/foundations/layout/layout-overview/overview', '/foundations/layout/layout-overview/specs'] }));
+    await resolveRouteCacheDir(dir, '/foundations/layout/layout-overview');
+    expect(state.crawl).toHaveBeenCalledWith(expect.objectContaining({ routes: ['/foundations/layout/layout-overview'] }));
   });
   it('propagates an offline fetch failure for the read boundary to report', async () => {
     state.crawl.mockRejectedValue(new Error('offline'));
@@ -121,6 +126,12 @@ describe('on-demand route cache', () => {
       capturedAt: new Date().toISOString(), routes: ['/foundations/layout/layout-overview'],
       movedRoutes: { '/foundations/layout/understanding-layout': '/foundations/layout/layout-overview' },
     }));
+    await expect(resolveRouteCacheDir(dir, '/foundations/layout/understanding-layout/overview'))
+      .rejects.toThrow('Material 3 route /foundations/layout/understanding-layout/overview moved to /foundations/layout/layout-overview/overview');
+  });
+  it('resolves moved addresses from route graph aliases without site-routes.json', async () => {
+    await rm(join(dir, 'site-routes.json'));
+    state.routeGraph = { routes: [{ route: '/foundations/layout/layout-overview', aliases: ['/foundations/layout/understanding-layout'], tabs: [{ route: '/foundations/layout/layout-overview/overview' }] }] };
     await expect(resolveRouteCacheDir(dir, '/foundations/layout/understanding-layout/overview'))
       .rejects.toThrow('Material 3 route /foundations/layout/understanding-layout/overview moved to /foundations/layout/layout-overview/overview');
   });
