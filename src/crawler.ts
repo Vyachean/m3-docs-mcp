@@ -2331,7 +2331,11 @@ async function crawlIntoCache(cacheDir: string, options: CrawlOptions, previousI
       const filtered = filterRoutes(routePlanSummary.acceptedRoutes.map((route) => ({
         path: route.route,
         routeKey: route.route,
-        aliases: route.alternateSlugs?.map((slug) => `/${slug.replace(/^\/+/, '')}`) ?? [],
+        aliases: [
+          ...(route.alternateSlugs?.map((slug) => `/${slug.replace(/^\/+/, '')}`) ?? []),
+          ...(route.tabSlugs?.map((slug) => `${route.route.replace(/\/$/, '')}/${slug.replace(/^\/+/, '')}`) ?? []),
+          ...(route.canonicalRoute ? [route.canonicalRoute] : []),
+        ],
         public: route.public !== false,
         redirectExternalUrl: route.redirectExternalUrl ?? null,
         collectionId: route.collectionId ?? null,
