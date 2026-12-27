@@ -191,7 +191,7 @@ export function filterRoutes(routes: NormalizedRoute[], options: FilterRoutesOpt
 
   const requiredPaths = new Set(options.requiredPaths ?? []);
   const requestedRoutes = options.routes ? new Set(options.routes.map((route) => `/${route.replace(/^\/+|\/+$/g, '')}`)) : null;
-  const routeCandidates = requestedRoutes ? candidates.filter((route) => requestedRoutes.has(`/${route.path.replace(/^\/+|\/+$/g, '')}`)) : candidates;
+  const routeCandidates = requestedRoutes ? candidates.filter((route) => [route.path, ...route.aliases].some((path) => requestedRoutes.has(`/${path.replace(/^\/+|\/+$/g, '')}`))) : candidates;
   if (requestedRoutes) {
     for (const route of candidates) if (!routeCandidates.includes(route)) skipped.push({ path: route.path, reason: 'not-selected' });
   }

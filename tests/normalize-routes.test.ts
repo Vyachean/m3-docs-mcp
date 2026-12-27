@@ -115,6 +115,18 @@ describe('filterRoutes', () => {
     expect(filtered.selected).toHaveLength(1);
   });
 
+  it('selects a route group by its tab address or alternate slug', () => {
+    const routes = [
+      { ...route('/foundations/usability'), aliases: ['/foundations/usability/overview', '/foundations/legacy-usability'] },
+      route('/foundations/layout'),
+    ];
+    for (const requested of ['/foundations/usability/overview', '/foundations/legacy-usability']) {
+      expect(filterRoutes(routes, { includeBlog: false, maxPages: null, routes: [requested] }).selected.map((entry) => entry.path))
+        .toEqual(['/foundations/usability']);
+    }
+    expect(filterRoutes(routes, { includeBlog: false, maxPages: null, routes: ['/missing'] }).selected).toEqual([]);
+  });
+
   it('limits selected routes to maxPages', () => {
     const routes = [route('/a'), route('/b'), route('/c')];
     const filtered = filterRoutes(routes, { includeBlog: false, maxPages: 2 });
