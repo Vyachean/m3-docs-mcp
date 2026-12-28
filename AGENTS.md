@@ -64,7 +64,7 @@ a loose approximation. Without `--strict-graph` (the default, used by most dev/s
 failures stay non-fatal and `health` falls back to a cheaper approximation — `unverified` always
 means "validation hasn't run," never a stand-in for `verified`.
 
-See README.md for full structure, field-level detail, and the 8-stage `verify:cache:full` pipeline.
+See docs/architecture.md for full structure, field-level detail, and the 8-stage `verify:cache:full` pipeline.
 
 **When changing crawler, cache store, route planning, route coverage, JSON extraction, renderer, token
 tables, browser oracle, or MCP tools, you must run `npm run check`, `npm test`, and
