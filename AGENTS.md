@@ -73,6 +73,10 @@ verification (`verify:cache:smoke`).** Smoke mode skips the fixed-required-route
 page budget; it is a fast sanity check during iteration, not a substitute for the full gate before
 finishing.
 
+## Libraries
+
+Do not reinvent the wheel: libraries that simplify common actions may and should be used.
+
 ## Timeout-sensitive clients
 
 Codex and similar stdio MCP clients can time out if package installation performs slow side effects before the MCP handshake. Keep the server startup path lightweight:
