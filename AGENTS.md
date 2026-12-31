@@ -75,7 +75,7 @@ finishing.
 
 ## Libraries
 
-Do not reinvent the wheel: libraries that simplify common actions may and should be used.
+Use existing libraries for common tasks instead of writing custom code.
 
 ## Timeout-sensitive clients
 
